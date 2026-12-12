@@ -1,0 +1,2047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Viewport configuration for responsive sizing across mobile, tablet, and desktop -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta charset="UTF-8">
+  <title>School Snack Hunt 3D</title>
+
+  <!-- Load Tailwind CSS for clean HUD and overlay styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Three.js r128 for 3D rendering -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Load Google Font Fredoka for playful school game typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    /* Base styling for full-viewport 3D canvas without scrollbars */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Fredoka', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      background-color: #1e293b;
+      touch-action: none;
+    }
+
+    /* Full-screen Three.js canvas */
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    /* Tactile game button style with shadow, border, and hover/active lift */
+    .game-btn {
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+      box-shadow: 0 5px 0 rgba(15, 23, 42, 0.35);
+    }
+
+    .game-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 7px 0 rgba(15, 23, 42, 0.4);
+    }
+
+    .game-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 rgba(15, 23, 42, 0.35);
+    }
+
+    /* Subtle pulse animation for the center reticle when near a snack */
+    @keyframes reticlePulse {
+      0%, 100% { transform: translate(-50%, -50%) scale(1); }
+      50% { transform: translate(-50%, -50%) scale(1.35); }
+    }
+
+    .reticle-near {
+      animation: reticlePulse 0.8s infinite ease-in-out;
+      border-color: #facc15 !important;
+      background-color: rgba(250, 204, 21, 0.25) !important;
+    }
+
+    /* Virtual joystick styling for touch screens */
+    .joystick-zone {
+      position: fixed;
+      bottom: 24px;
+      left: 24px;
+      width: 124px;
+      height: 124px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.45);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      backdrop-filter: blur(6px);
+      z-index: 25;
+      display: none;
+    }
+
+    .joystick-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 48px;
+      height: 48px;
+      margin-top: -24px;
+      margin-left: -24px;
+      border-radius: 9999px;
+      background: linear-gradient(145deg, #fbbf24, #f59e0b);
+      border: 2px solid #fffbeb;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+      pointer-events: none;
+    }
+
+    /* Dialogue choice button styling */
+    .choice-btn {
+      transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .choice-btn:hover {
+      transform: translateX(3px);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Three.js 3D Viewport Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Top HUD Bar: Snack Counter, Timer, and Action Controls -->
+  <div id="hud-top" class="fixed top-3 left-3 right-3 sm:top-5 sm:left-6 sm:right-6 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Left Status Pills -->
+    <div class="flex items-center gap-2 sm:gap-3 pointer-events-auto">
+      <div class="bg-slate-900/80 backdrop-blur-md text-white px-3.5 py-2 rounded-2xl border-2 border-amber-400/70 shadow-lg flex items-center gap-2">
+        <span class="text-xl sm:text-2xl" aria-hidden="true">🍪</span>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-amber-300 font-semibold leading-none">Snacks</div>
+          <div id="snack-counter" class="text-base sm:text-xl font-bold leading-tight">0 / 10</div>
+        </div>
+      </div>
+
+      <div class="bg-slate-900/80 backdrop-blur-md text-white px-3.5 py-2 rounded-2xl border-2 border-sky-400/60 shadow-lg flex items-center gap-2">
+        <span class="text-xl sm:text-2xl" aria-hidden="true">⏱️</span>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-sky-300 font-semibold leading-none">Time</div>
+          <div id="timer-display" class="text-base sm:text-xl font-bold leading-tight">00:00</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center / Right Quick Controls outside canvas -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="sound-toggle-btn" type="button" class="game-btn bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-xl border border-indigo-300/40 text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+        <span id="sound-icon">🔊</span>
+        <span id="sound-label" class="hidden sm:inline">Sound On</span>
+      </button>
+
+      <button id="restart-top-btn" type="button" class="game-btn bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-2 rounded-xl border border-amber-200 text-xs sm:text-sm font-bold flex items-center gap-1.5">
+        <span>🔄</span>
+        <span>Restart</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Center Crosshair Reticle -->
+  <div id="reticle" class="fixed top-1/2 left-1/2 w-4 h-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/80 bg-white/15 pointer-events-none z-20 transition-colors duration-150"></div>
+
+  <!-- Floating Pickup & Radar Toast Banner -->
+  <div id="toast-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none opacity-0 transition-opacity duration-300 bg-slate-900/90 text-amber-200 border-2 border-amber-400 px-4 py-2 rounded-2xl shadow-xl text-sm sm:text-base font-semibold text-center max-w-[90vw]">
+    Found a snack!
+  </div>
+
+  <!-- Bottom Radar / Compass Bar -->
+  <div id="compass-bar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 pointer-events-none bg-slate-900/75 backdrop-blur-md text-slate-100 px-4 py-1.5 rounded-full border border-white/20 text-xs sm:text-sm font-medium shadow-lg flex items-center gap-2 whitespace-nowrap">
+    <span id="compass-arrow" class="text-amber-400 font-bold text-base">➤</span>
+    <span id="compass-text">Searching school hallways...</span>
+  </div>
+
+  <!-- Touch Virtual Joystick (shown automatically on touch devices during active play) -->
+  <div id="joystick-zone" class="joystick-zone">
+    <div id="joystick-knob" class="joystick-knob"></div>
+  </div>
+
+  <!-- Touch Sprint / Hint Quick Button on Mobile -->
+  <div id="touch-actions" class="fixed bottom-6 right-5 z-20 hidden flex-col gap-2.5">
+    <button id="touch-hint-btn" type="button" class="game-btn bg-sky-500 text-white w-14 h-14 rounded-full border-2 border-sky-200 font-bold text-xs flex flex-col items-center justify-center shadow-xl">
+      <span>🧭</span>
+      <span>Ping</span>
+    </button>
+  </div>
+
+  <!-- NPC Encounter / Dialogue Overlay (Pause gameplay while choosing response) -->
+  <div id="dialogue-modal" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="bg-gradient-to-b from-slate-800 to-slate-900 text-white max-w-md w-full rounded-3xl border-2 border-amber-400/80 shadow-2xl p-5 sm:p-6">
+      <div class="flex items-center gap-3.5 mb-4">
+        <div id="npc-avatar" class="w-14 h-14 rounded-2xl bg-indigo-500/25 border border-indigo-300/40 flex items-center justify-center text-3xl shrink-0">
+          👩‍🏫
+        </div>
+        <div>
+          <div id="npc-role-badge" class="inline-block text-[11px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full bg-rose-500/25 text-rose-200 border border-rose-400/40 mb-1">
+            Teacher
+          </div>
+          <h2 id="npc-name" class="text-xl sm:text-2xl font-bold text-amber-300 leading-tight">
+            Ms. Maple
+          </h2>
+        </div>
+      </div>
+
+      <div id="npc-speech-box" class="bg-slate-950/70 border border-white/10 rounded-2xl p-3.5 mb-4 text-sm sm:text-base text-slate-100 leading-relaxed">
+        "Hey! Why aren't you in class right now?"
+      </div>
+
+      <div id="dialogue-choices" class="flex flex-col gap-2.5">
+        <!-- Populated dynamically with snack requests or hall-pass excuses -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Start / Pause / Win Modal Overlay -->
+  <div id="overlay-modal" class="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="bg-gradient-to-b from-slate-800 to-slate-900 text-white max-w-lg w-full rounded-3xl border-2 border-amber-400/60 shadow-2xl p-6 sm:p-8 text-center">
+      <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-amber-400/20 border border-amber-300/40 text-4xl mb-3">
+        🏫
+      </div>
+      <h1 id="modal-title" class="text-2xl sm:text-4xl font-bold text-amber-300 mb-2">
+        School Snack Hunt
+      </h1>
+      <p id="modal-subtitle" class="text-slate-200 text-sm sm:text-base mb-5 leading-relaxed">
+        Lunch period is almost over! Walk through the school corridors, classrooms, cafeteria, and library to collect all <span class="text-amber-300 font-bold">10 hidden snacks</span>.
+      </p>
+
+      <!-- Controls Reference Grid -->
+      <div id="controls-guide" class="bg-slate-950/60 rounded-2xl p-4 mb-6 border border-white/10 text-left grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm">
+        <div class="flex items-center gap-2.5">
+          <span class="bg-slate-800 border border-slate-600 px-2 py-1 rounded-lg font-bold text-amber-300">WASD / Arrows</span>
+          <span class="text-slate-300">Walk around school</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span class="bg-slate-800 border border-slate-600 px-2 py-1 rounded-lg font-bold text-amber-300">Drag / Mouse</span>
+          <span class="text-slate-300">Look around (or click canvas)</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span class="bg-slate-800 border border-slate-600 px-2 py-1 rounded-lg font-bold text-amber-300">Walk / Click</span>
+          <span class="text-slate-300">Grab nearby snacks</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span class="bg-slate-800 border border-slate-600 px-2 py-1 rounded-lg font-bold text-amber-300">H Key</span>
+          <span class="text-slate-300">Snack radar ping</span>
+        </div>
+        <div class="flex items-center gap-2.5 sm:col-span-2">
+          <span class="bg-slate-800 border border-slate-600 px-2 py-1 rounded-lg font-bold text-amber-300">People</span>
+          <span class="text-slate-300">Ask students for snacks &amp; give teachers an excuse!</span>
+        </div>
+      </div>
+
+      <!-- Final Stats Summary (shown when game is won) -->
+      <div id="win-stats" class="hidden bg-emerald-950/60 border border-emerald-400/40 rounded-2xl p-4 mb-6">
+        <div class="text-emerald-300 font-bold text-lg mb-1">All 10 Snacks Collected!</div>
+        <div id="final-time-text" class="text-slate-200 text-sm">Completion Time: 00:00</div>
+      </div>
+
+      <button id="start-play-btn" type="button" class="game-btn w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 font-bold text-lg sm:text-xl border-2 border-amber-100 cursor-pointer">
+        Start Hunting Snacks!
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * School Snack Hunt 3D
+     * A self-contained first-person 3D exploration game built with Three.js and Web Audio API.
+     * Players navigate a multi-room school floorplan (main corridor, east/west hallways,
+     * Classroom A, Classroom B, Cafeteria, and Library) to collect 10 floating/placed snacks.
+     */
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. AUDIO SYNTHESIZER (Web Audio API - zero external audio URLs required)
+      // =========================================================================
+      const SoundFX = {
+        ctx: null,
+        enabled: true,
+
+        init() {
+          try {
+            if (!this.ctx) {
+              const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+              if (AudioContextClass) {
+                this.ctx = new AudioContextClass();
+              }
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume();
+            }
+          } catch (err) {
+            // Audio context unavailable in restricted environments
+          }
+        },
+
+        playStep() {
+          if (!this.enabled || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(115 + Math.random() * 20, now);
+            osc.frequency.exponentialRampToValueAtTime(55, now + 0.06);
+
+            gain.gain.setValueAtTime(0.045, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.07);
+          } catch (e) {}
+        },
+
+        playPickup(comboIndex = 1) {
+          if (!this.enabled || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const baseFreq = 440 + Math.min(comboIndex, 10) * 35;
+            const notes = [baseFreq, baseFreq * 1.25, baseFreq * 1.5];
+
+            notes.forEach((freq, idx) => {
+              const osc = this.ctx.createOscillator();
+              const gain = this.ctx.createGain();
+              osc.type = 'sine';
+              const start = now + idx * 0.06;
+              osc.frequency.setValueAtTime(freq, start);
+
+              gain.gain.setValueAtTime(0.11, start);
+              gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+
+              osc.connect(gain);
+              gain.connect(this.ctx.destination);
+              osc.start(start);
+              osc.stop(start + 0.19);
+            });
+          } catch (e) {}
+        },
+
+        playPing() {
+          if (!this.enabled || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(780, now);
+            osc.frequency.exponentialRampToValueAtTime(1040, now + 0.16);
+
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.19);
+          } catch (e) {}
+        },
+
+        playWin() {
+          if (!this.enabled || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const fanfare = [523.25, 659.25, 783.99, 1046.5];
+            fanfare.forEach((freq, idx) => {
+              const osc = this.ctx.createOscillator();
+              const gain = this.ctx.createGain();
+              osc.type = 'triangle';
+              const start = now + idx * 0.11;
+              osc.frequency.setValueAtTime(freq, start);
+
+              gain.gain.setValueAtTime(0.13, start);
+              gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+
+              osc.connect(gain);
+              gain.connect(this.ctx.destination);
+              osc.start(start);
+              osc.stop(start + 0.36);
+            });
+          } catch (e) {}
+        },
+
+        playTalk(isTeacher = false) {
+          if (!this.enabled || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            const f1 = isTeacher ? 310 : 460;
+            const f2 = isTeacher ? 240 : 580;
+            osc.frequency.setValueAtTime(f1, now);
+            osc.frequency.setValueAtTime(f2, now + 0.08);
+
+            gain.gain.setValueAtTime(0.09, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.19);
+          } catch (e) {}
+        },
+
+        playBuzzer() {
+          if (!this.enabled || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(175, now);
+            osc.frequency.linearRampToValueAtTime(135, now + 0.22);
+
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.25);
+          } catch (e) {}
+        }
+      };
+
+      // =========================================================================
+      // 2. GAME STATE & CONFIGURATION
+      // =========================================================================
+      const TOTAL_SNACKS = 10;
+      const PLAYER_EYE_HEIGHT = 1.65;
+      const PLAYER_RADIUS = 0.55;
+      const MOVE_SPEED = 7.2;
+      const PICKUP_RADIUS = 1.85;
+      const NPC_ENCOUNTER_RADIUS = 1.75;
+
+      // Game states: 'menu' | 'playing' | 'dialogue' | 'won'
+      let gameState = 'menu';
+      let elapsedSeconds = 0;
+      let lastFrameTime = 0;
+      let stepTimer = 0;
+      let toastTimeout = null;
+      let radarPingActiveUntil = 0;
+      let activeNpc = null;
+      let teacherExcuseStep = false;
+      let pendingTeacherSnack = null;
+
+      // Player camera orientation (yaw = left/right, pitch = up/down)
+      let yaw = 0;
+      let pitch = 0;
+
+      // Pointer / Touch camera drag state
+      let isDraggingLook = false;
+      let lastLookX = 0;
+      let lastLookY = 0;
+      let lookTouchId = null;
+
+      // Keyboard movement state
+      const keys = {
+        forward: false,
+        backward: false,
+        left: false,
+        right: false
+      };
+
+      // Virtual joystick vector (-1 to 1)
+      const joystickVec = { x: 0, y: 0 };
+      let joystickTouchId = null;
+      // Collections for collision boxes, animated props, snacks, and roaming people (NPCs)
+      const colliders = []; // Array of { minX, maxX, minZ, maxZ }
+      const snacks = [];     // Array of snack objects with mesh, collected, position, name, room
+      const floatingSnacks = [];
+      const npcs = [];       // Array of students & teachers roaming the school
+
+      // =========================================================================
+      // 3. THREE.JS SCENE SETUP
+      // =========================================================================
+      const canvas = document.getElementById('game-canvas');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x1e293b);
+      scene.fog = new THREE.FogExp2(0x1e293b, 0.022);
+
+      const camera = new THREE.PerspectiveCamera(
+        72,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        120
+      );
+      camera.rotation.order = 'YXZ';
+      scene.add(camera);
+
+      const renderer = new THREE.WebGLRenderer({
+        canvas: canvas,
+        antialias: true,
+        powerPreference: 'high-performance'
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      // =========================================================================
+      // 4. PROCEDURAL CANVAS TEXTURES (Walls, Tiles, Chalkboard, Wood)
+      // =========================================================================
+      function createTileTexture(baseHex, lineHex, repeatX, repeatY) {
+        const texCanvas = document.createElement('canvas');
+        texCanvas.width = 256;
+        texCanvas.height = 256;
+        const ctx = texCanvas.getContext('2d');
+
+        ctx.fillStyle = baseHex;
+        ctx.fillRect(0, 0, 256, 256);
+
+        ctx.strokeStyle = lineHex;
+        ctx.lineWidth = 4;
+        ctx.strokeRect(2, 2, 252, 252);
+
+        // Subtle inner highlight
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(8, 8, 240, 12);
+
+        const texture = new THREE.CanvasTexture(texCanvas);
+        texture.wrapS = THREE.RepeatWrapping;
+        texture.wrapT = THREE.RepeatWrapping;
+        texture.repeat.set(repeatX, repeatY);
+        return texture;
+      }
+
+      function createWallTexture(topHex, bottomHex, trimHex) {
+        const texCanvas = document.createElement('canvas');
+        texCanvas.width = 256;
+        texCanvas.height = 256;
+        const ctx = texCanvas.getContext('2d');
+
+        // Upper wall
+        ctx.fillStyle = topHex;
+        ctx.fillRect(0, 0, 256, 175);
+
+        // Wainscoting lower wall
+        ctx.fillStyle = bottomHex;
+        ctx.fillRect(0, 175, 256, 81);
+
+        // Chair rail trim
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(0, 168, 256, 10);
+
+        // Vertical locker/panel lines
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.14)';
+        ctx.lineWidth = 2;
+        for (let x = 64; x < 256; x += 64) {
+          ctx.beginPath();
+          ctx.moveTo(x, 178);
+          ctx.lineTo(x, 256);
+          ctx.stroke();
+        }
+
+        const texture = new THREE.CanvasTexture(texCanvas);
+        texture.wrapS = THREE.RepeatWrapping;
+        texture.wrapT = THREE.ClampToEdgeWrapping;
+        texture.repeat.set(3, 1);
+        return texture;
+      }
+
+      function createChalkboardTexture(titleText, subText) {
+        const texCanvas = document.createElement('canvas');
+        texCanvas.width = 512;
+        texCanvas.height = 256;
+        const ctx = texCanvas.getContext('2d');
+
+        ctx.fillStyle = '#143326';
+        ctx.fillRect(0, 0, 512, 256);
+
+        // Chalk dust smudge
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+        ctx.fillRect(35, 30, 442, 196);
+
+        // Chalk writing
+        ctx.fillStyle = '#ecfdf5';
+        ctx.font = 'bold 34px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(titleText, 256, 95);
+
+        ctx.fillStyle = '#fde68a';
+        ctx.font = '24px sans-serif';
+        ctx.fillText(subText, 256, 150);
+
+        ctx.fillStyle = '#a7f3d0';
+        ctx.font = '20px sans-serif';
+        ctx.fillText('🍪 Snack Alert: Check desks & tables! 🍪', 256, 200);
+
+        return new THREE.CanvasTexture(texCanvas);
+      }
+
+      function createSnackLabelTexture(emoji, label) {
+        const texCanvas = document.createElement('canvas');
+        texCanvas.width = 256;
+        texCanvas.height = 128;
+        const ctx = texCanvas.getContext('2d');
+
+        ctx.fillStyle = '#fffbeb';
+        ctx.fillRect(0, 0, 256, 128);
+
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(4, 4, 248, 120);
+
+        ctx.font = '46px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${emoji} ${label}`, 128, 66);
+
+        return new THREE.CanvasTexture(texCanvas);
+      }
+
+      // =========================================================================
+      // 5. LIGHTING & SCHOOL ARCHITECTURE BUILDER
+      // =========================================================================
+      function setupLighting() {
+        const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x334155, 0.95);
+        hemiLight.position.set(0, 12, 0);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.75);
+        dirLight.position.set(14, 22, 12);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 2;
+        dirLight.shadow.camera.far = 65;
+        const d = 28;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        // Warm hallway ceiling lights
+        const lightPositions = [
+          [0, 3.6, 0],
+          [0, 3.6, -12],
+          [0, 3.6, 12],
+          [-14, 3.6, -6],
+          [14, 3.6, -6],
+          [-14, 3.6, 8],
+          [14, 3.6, 8]
+        ];
+        lightPositions.forEach(([lx, ly, lz]) => {
+          const panelGeo = new THREE.BoxGeometry(2.2, 0.12, 0.7);
+          const panelMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+          const panel = new THREE.Mesh(panelGeo, panelMat);
+          panel.position.set(lx, ly, lz);
+          scene.add(panel);
+        });
+      }
+
+      /**
+       * Adds a solid wall or obstacle box to both the Three.js scene and collision list
+       */
+      function addSolidBox(x, y, z, width, height, depth, material, registerCollider = true) {
+        const geo = new THREE.BoxGeometry(width, height, depth);
+        const mesh = new THREE.Mesh(geo, material);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+
+        if (registerCollider) {
+          colliders.push({
+            minX: x - width / 2,
+            maxX: x + width / 2,
+            minZ: z - depth / 2,
+            maxZ: z + depth / 2
+          });
+        }
+        return mesh;
+      }
+
+      /**
+       * Adds a decorative prop (desk, locker, table, bookshelf, bench) with collision
+       */
+      function addDesk(x, z, rotY = 0) {
+        const group = new THREE.Group();
+        group.position.set(x, 0, z);
+        group.rotation.y = rotY;
+
+        const topMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.65 });
+        const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.4, roughness: 0.5 });
+
+        const top = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 1.0), topMat);
+        top.position.y = 0.85;
+        top.castShadow = true;
+        top.receiveShadow = true;
+        group.add(top);
+
+        const legOffsets = [
+          [-0.65, -0.4],
+          [0.65, -0.4],
+          [-0.65, 0.4],
+          [0.65, 0.4]
+        ];
+        legOffsets.forEach(([lx, lz]) => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.08), legMat);
+          leg.position.set(lx, 0.425, lz);
+          leg.castShadow = true;
+          group.add(leg);
+        });
+
+        scene.add(group);
+
+        // Approximate axis-aligned bounding box for smooth collision
+        const cos = Math.abs(Math.cos(rotY));
+        const sin = Math.abs(Math.sin(rotY));
+        const halfW = (1.5 * cos + 1.0 * sin) / 2;
+        const halfD = (1.5 * sin + 1.0 * cos) / 2;
+
+        colliders.push({
+          minX: x - halfW,
+          maxX: x + halfW,
+          minZ: z - halfD,
+          maxZ: z + halfD
+        });
+      }
+
+      function addCafeteriaTable(x, z) {
+        const group = new THREE.Group();
+        group.position.set(x, 0, z);
+
+        const tableMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 });
+        const frameMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5, roughness: 0.4 });
+
+        const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 1.3), tableMat);
+        top.position.y = 0.88;
+        top.castShadow = true;
+        top.receiveShadow = true;
+        group.add(top);
+
+        const benchGeo = new THREE.BoxGeometry(2.6, 0.08, 0.35);
+        const bench1 = new THREE.Mesh(benchGeo, frameMat);
+        bench1.position.set(0, 0.48, -0.85);
+        group.add(bench1);
+
+        const bench2 = new THREE.Mesh(benchGeo, frameMat);
+        bench2.position.set(0, 0.48, 0.85);
+        group.add(bench2);
+
+        const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.88, 1.1), frameMat);
+        leg1.position.set(-1.0, 0.44, 0);
+        group.add(leg1);
+
+        const leg2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.88, 1.1), frameMat);
+        leg2.position.set(1.0, 0.44, 0);
+        group.add(leg2);
+
+        scene.add(group);
+
+        colliders.push({
+          minX: x - 1.35,
+          maxX: x + 1.35,
+          minZ: z - 1.05,
+          maxZ: z + 1.05
+        });
+      }
+
+      function addBookshelf(x, z, rotY = 0) {
+        const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 });
+        const cos = Math.abs(Math.cos(rotY));
+        const sin = Math.abs(Math.sin(rotY));
+        const w = 2.4 * cos + 0.6 * sin;
+        const d = 2.4 * sin + 0.6 * cos;
+        const shelf = addSolidBox(x, 1.15, z, w, 2.3, d, woodMat, true);
+        shelf.rotation.y = rotY;
+
+        // Colorful book spines
+        const bookColors = [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0x8b5cf6];
+        for (let row = 0; row < 3; row++) {
+          for (let b = 0; b < 5; b++) {
+            const bookMat = new THREE.MeshStandardMaterial({
+              color: bookColors[(row + b) % bookColors.length]
+            });
+            const book = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.25), bookMat);
+            const offset = -0.85 + b * 0.42;
+            if (sin > 0.5) {
+              book.position.set(x, 0.55 + row * 0.65, z + offset);
+            } else {
+              book.position.set(x + offset, 0.55 + row * 0.65, z);
+            }
+            scene.add(book);
+          }
+        }
+      }
+
+      function addLockerRow(startX, startZ, count, axis = 'z', colorHex = 0x2563eb) {
+        const lockerMat = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          metalness: 0.35,
+          roughness: 0.45
+        });
+        const handleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.2 });
+
+        for (let i = 0; i < count; i++) {
+          const lx = axis === 'z' ? startX : startX + i * 0.78;
+          const lz = axis === 'z' ? startZ + i * 0.78 : startZ;
+          const w = axis === 'z' ? 0.55 : 0.74;
+          const d = axis === 'z' ? 0.74 : 0.55;
+
+          addSolidBox(lx, 1.1, lz, w, 2.2, d, lockerMat, true);
+
+          const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.05), handleMat);
+          handle.position.set(
+            lx + (axis === 'z' ? (lx < 0 ? 0.29 : -0.29) : 0),
+            1.15,
+            lz + (axis === 'x' ? (lz < 0 ? 0.29 : -0.29) : 0)
+          );
+          scene.add(handle);
+        }
+      }
+
+      /**
+       * Constructs the school floorplan:
+       * - Central Hallway runs North-South (x from -4 to 4, z from -20 to 20)
+       * - Classroom A (North-West: x in [-20, -4], z in [-20, -6]) with doorway at z = -13
+       * - Classroom B (North-East: x in [4, 20], z in [-20, -6]) with doorway at z = -13
+       * - Library (South-West: x in [-20, -4], z in [6, 20]) with doorway at z = 13
+       * - Cafeteria (South-East: x in [4, 20], z in [6, 20]) with doorway at z = 13
+       */
+      function buildSchoolEnvironment() {
+        const floorTex = createTileTexture('#e2e8f0', '#94a3b8', 18, 18);
+        const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.55 });
+
+        const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(46, 46), floorMat);
+        floorMesh.rotation.x = -Math.PI / 2;
+        floorMesh.receiveShadow = true;
+        scene.add(floorMesh);
+
+        // Subtle ceiling beams above rooms
+        const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
+        const ceilingMesh = new THREE.Mesh(new THREE.PlaneGeometry(46, 46), ceilingMat);
+        ceilingMesh.rotation.x = Math.PI / 2;
+        ceilingMesh.position.y = 4.0;
+        scene.add(ceilingMesh);
+
+        const wallTex = createWallTexture('#fef3c7', '#cbd5e1', '#64748b');
+        const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.7 });
+
+        const roomWallTex = createWallTexture('#dbeafe', '#e2e8f0', '#475569');
+        const roomWallMat = new THREE.MeshStandardMaterial({ map: roomWallTex, roughness: 0.7 });
+
+        const wallH = 4.0;
+        const wallT = 0.5;
+
+        // Outer perimeter walls (x: -21 to 21, z: -21 to 21)
+        addSolidBox(0, wallH / 2, -21, 42.5, wallH, wallT, wallMat, true); // North outer wall
+        addSolidBox(0, wallH / 2, 21, 42.5, wallH, wallT, wallMat, true);  // South outer wall
+        addSolidBox(-21, wallH / 2, 0, wallT, wallH, 42.5, wallMat, true); // West outer wall
+        addSolidBox(21, wallH / 2, 0, wallT, wallH, 42.5, wallMat, true);  // East outer wall
+
+        // Central Corridor left & right walls with wide doorways into rooms
+        // Doorway openings are 3.8 units wide (z around -13 for North rooms, z around +13 for South rooms)
+        // Left corridor wall (x = -4.5, z from -21 to 21)
+        addSolidBox(-4.5, wallH / 2, -18.1, wallT, wallH, 5.3, wallMat, true);  // z: -20.75 to -15.45
+        addSolidBox(-4.5, wallH / 2, -3.2, wallT, wallH, 14.6, wallMat, true); // z: -10.5 to +4.1
+        addSolidBox(-4.5, wallH / 2, 7.3, wallT, wallH, 3.4, wallMat, true);   // z: +5.6 to +9.0
+        addSolidBox(-4.5, wallH / 2, 18.1, wallT, wallH, 5.2, wallMat, true);  // z: +15.5 to +20.7
+
+        // Right corridor wall (x = 4.5, z from -21 to 21)
+        addSolidBox(4.5, wallH / 2, -18.1, wallT, wallH, 5.3, wallMat, true);
+        addSolidBox(4.5, wallH / 2, -3.2, wallT, wallH, 14.6, wallMat, true);
+        addSolidBox(4.5, wallH / 2, 7.3, wallT, wallH, 3.4, wallMat, true);
+        addSolidBox(4.5, wallH / 2, 18.1, wallT, wallH, 5.2, wallMat, true);
+
+        // Horizontal divider walls separating North rooms (z = -5.5) and South rooms (z = 5.5)
+        addSolidBox(-12.75, wallH / 2, -5.5, 16.5, wallH, wallT, roomWallMat, true);
+        addSolidBox(12.75, wallH / 2, -5.5, 16.5, wallH, wallT, roomWallMat, true);
+
+        addSolidBox(-12.75, wallH / 2, 5.5, 16.5, wallH, wallT, roomWallMat, true);
+        addSolidBox(12.75, wallH / 2, 5.5, 16.5, wallH, wallT, roomWallMat, true);
+
+        // Lockers along main hallway
+        addLockerRow(-3.9, -9.2, 5, 'z', 0x2563eb);
+        addLockerRow(3.9, -9.2, 5, 'z', 0x2563eb);
+        addLockerRow(-3.9, 0.2, 5, 'z', 0x0284c7);
+        addLockerRow(3.9, 0.2, 5, 'z', 0x0284c7);
+
+        // Classroom A (North-West: x in [-20, -5], z in [-20, -6])
+        const boardTexA = createChalkboardTexture('CLASSROOM 101', 'Math & Mystery Snacks');
+        const boardA = new THREE.Mesh(
+          new THREE.BoxGeometry(4.2, 1.7, 0.12),
+          new THREE.MeshBasicMaterial({ map: boardTexA })
+        );
+        boardA.position.set(-12.5, 2.0, -20.65);
+        scene.add(boardA);
+
+        addDesk(-16.5, -16.5, 0.2);
+        addDesk(-12.5, -16.5, -0.15);
+        addDesk(-8.5, -16.5, 0.1);
+        addDesk(-16.5, -9.5, 0);
+        addDesk(-8.5, -9.5, 0.25);
+
+        // Classroom B (North-East: x in [5, 20], z in [-20, -6])
+        const boardTexB = createChalkboardTexture('CLASSROOM 102', 'Science & Sugar Rush');
+        const boardB = new THREE.Mesh(
+          new THREE.BoxGeometry(4.2, 1.7, 0.12),
+          new THREE.MeshBasicMaterial({ map: boardTexB })
+        );
+        boardB.position.set(12.5, 2.0, -20.65);
+        scene.add(boardB);
+
+        addDesk(9.0, -16.5, -0.1);
+        addDesk(13.0, -16.5, 0.15);
+        addDesk(17.0, -16.5, 0);
+        addDesk(9.0, -9.5, 0.2);
+        addDesk(17.0, -9.5, -0.2);
+
+        // Library (South-West: x in [-20, -5], z in [6, 20])
+        addBookshelf(-12.5, 19.8, 0);
+        addBookshelf(-19.8, 13.0, Math.PI / 2);
+        addDesk(-14.5, 10.0, 0.3);
+        addDesk(-9.5, 16.5, -0.2);
+
+        // Cafeteria (South-East: x in [5, 20], z in [6, 20])
+        addCafeteriaTable(11.0, 10.0);
+        addCafeteriaTable(16.5, 10.0);
+        addCafeteriaTable(11.0, 16.5);
+        addCafeteriaTable(16.5, 16.5);
+      }
+
+      // =========================================================================
+      // 6. SNACK SPAWNING & INTERACTION
+      // =========================================================================
+      const SNACK_CATALOG = [
+        { name: 'Chocolate Chip Cookie', emoji: '🍪', color: 0xd97706, room: 'Main Hallway' },
+        { name: 'Strawberry Donut', emoji: '🍩', color: 0xf472b6, room: 'Classroom 101' },
+        { name: 'Juicy Apple', emoji: '🍎', color: 0xef4444, room: 'Classroom 101' },
+        { name: 'Cheesy Pizza Slice', emoji: '🍕', color: 0xfbbf24, room: 'Classroom 102' },
+        { name: 'Ice Cream Cone', emoji: '🍦', color: 0xfde047, room: 'Classroom 102' },
+        { name: 'Cupcake Treat', emoji: '🧁', color: 0xc084fc, room: 'Library' },
+        { name: 'Sweet Banana', emoji: '🍌', color: 0xfacc15, room: 'Library' },
+        { name: 'Burger Mini', emoji: '🍔', color: 0xf97316, room: 'Cafeteria' },
+        { name: 'Popcorn Bucket', emoji: '🍿', color: 0xfef08a, room: 'Cafeteria' },
+        { name: 'Candy Bar', emoji: '🍫', color: 0x78350f, room: 'South Corridor' }
+      ];
+
+      const SNACK_SPAWN_LOCATIONS = [
+        [0, -4.0, 1.15],
+        [-16.5, -16.5, 1.25],
+        [-8.5, -9.5, 1.25],
+        [13.0, -16.5, 1.25],
+        [17.0, -9.5, 1.25],
+        [-14.5, 10.0, 1.25],
+        [-9.5, 16.5, 1.25],
+        [11.0, 10.0, 1.3],
+        [16.5, 16.5, 1.3],
+        [0, 14.5, 1.15]
+      ];
+
+      function clearSnacks() {
+        snacks.forEach((s) => {
+          if (s.group && s.group.parent) {
+            s.group.parent.remove(s.group);
+          }
+        });
+        snacks.length = 0;
+        floatingSnacks.length = 0;
+      }
+
+      function spawnSnacks() {
+        clearSnacks();
+
+        for (let i = 0; i < TOTAL_SNACKS; i++) {
+          const info = SNACK_CATALOG[i % SNACK_CATALOG.length];
+          const [sx, sz, sy] = SNACK_SPAWN_LOCATIONS[i % SNACK_SPAWN_LOCATIONS.length];
+
+          const group = new THREE.Group();
+          group.position.set(sx, sy, sz);
+
+          // Glowing aura ring beneath snack
+          const auraGeo = new THREE.RingGeometry(0.32, 0.48, 24);
+          const auraMat = new THREE.MeshBasicMaterial({
+            color: 0xfacc15,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.75
+          });
+          const aura = new THREE.Mesh(auraGeo, auraMat);
+          aura.rotation.x = -Math.PI / 2;
+          aura.position.y = -0.35;
+          group.add(aura);
+
+          // 3D snack body
+          const bodyGeo = new THREE.DodecahedronGeometry(0.3, 1);
+          const bodyMat = new THREE.MeshStandardMaterial({
+            color: info.color,
+            emissive: info.color,
+            emissiveIntensity: 0.25,
+            roughness: 0.35,
+            metalness: 0.1
+          });
+          const body = new THREE.Mesh(bodyGeo, bodyMat);
+          body.castShadow = true;
+          group.add(body);
+
+          // Floating sign above snack for easy recognition in 3D
+          const labelTex = createSnackLabelTexture(info.emoji, info.name.split(' ')[0]);
+          const labelMat = new THREE.MeshBasicMaterial({
+            map: labelTex,
+            transparent: true
+          });
+          const labelMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.48), labelMat);
+          labelMesh.position.y = 0.58;
+          group.add(labelMesh);
+
+          scene.add(group);
+
+          const snackObj = {
+            id: i,
+            name: info.name,
+            emoji: info.emoji,
+            room: info.room,
+            x: sx,
+            z: sz,
+            baseY: sy,
+            collected: false,
+            group: group,
+            body: body,
+            label: labelMesh,
+            aura: aura,
+            phase: i * 0.8
+          };
+
+          snacks.push(snackObj);
+          floatingSnacks.push(snackObj);
+        }
+      }
+
+      // =========================================================================
+      // 7. COLLISION & MOVEMENT LOGIC
+      // =========================================================================
+      function canMoveTo(nextX, nextZ) {
+        // Keep strictly inside school boundary
+        if (nextX < -20.2 || nextX > 20.2 || nextZ < -20.2 || nextZ > 20.2) {
+          return false;
+        }
+
+        for (let i = 0; i < colliders.length; i++) {
+          const box = colliders[i];
+          const closestX = Math.max(box.minX, Math.min(nextX, box.maxX));
+          const closestZ = Math.max(box.minZ, Math.min(nextZ, box.maxZ));
+          const dx = nextX - closestX;
+          const dz = nextZ - closestZ;
+          if (dx * dx + dz * dz < PLAYER_RADIUS * PLAYER_RADIUS) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      // =========================================================================
+      // 7B. STUDENTS & TEACHERS (ROAMING PEOPLE & SNACK/EXCUSE DIALOGUE)
+      // =========================================================================
+      const NPC_ROSTER = [
+        {
+          name: 'Liam',
+          role: 'student',
+          emoji: '🧑🏽‍🎓',
+          shirtColor: 0x3b82f6,
+          pantsColor: 0x1e293b,
+          skinColor: 0xc68642,
+          waypoints: [
+            [-2.2, -14.0],
+            [2.2, -14.0],
+            [2.2, -3.5],
+            [-2.2, -3.5]
+          ],
+          snackOffer: { name: 'Pretzel Twist', emoji: '🥨', color: 0xeab308, room: 'North Hallway' }
+        },
+        {
+          name: 'Maya',
+          role: 'student',
+          emoji: '👩🏻‍🎓',
+          shirtColor: 0xec4899,
+          pantsColor: 0x334155,
+          skinColor: 0xf1c27d,
+          waypoints: [
+            [-15.5, -12.5],
+            [-7.5, -12.5],
+            [-7.5, -8.0],
+            [-15.5, -8.0]
+          ],
+          snackOffer: { name: 'Gummy Bears', emoji: '🧸', color: 0xf43f5e, room: 'Classroom 101' }
+        },
+        {
+          name: 'Noah',
+          role: 'student',
+          emoji: '👦🏻',
+          shirtColor: 0x10b981,
+          pantsColor: 0x1e293b,
+          skinColor: 0xffdbac,
+          waypoints: [
+            [8.0, -12.5],
+            [17.5, -12.5],
+            [17.5, -8.0],
+            [8.0, -8.0]
+          ],
+          snackOffer: { name: 'Cheese Puff', emoji: '🧀', color: 0xfb923c, room: 'Classroom 102' }
+        },
+        {
+          name: 'Chloe',
+          role: 'student',
+          emoji: '👩🏾‍🎓',
+          shirtColor: 0x8b5cf6,
+          pantsColor: 0x0f172a,
+          skinColor: 0x8d5524,
+          waypoints: [
+            [-16.5, 8.5],
+            [-8.0, 8.5],
+            [-8.0, 14.5],
+            [-16.5, 14.5]
+          ],
+          snackOffer: { name: 'Berry Muffin', emoji: '🫐', color: 0x6366f1, room: 'Library' }
+        },
+        {
+          name: 'Mr. Vance',
+          role: 'teacher',
+          emoji: '👨🏻‍🏫',
+          shirtColor: 0x0f766e,
+          pantsColor: 0x1e293b,
+          skinColor: 0xf1c27d,
+          waypoints: [
+            [-2.4, 2.5],
+            [2.4, 2.5],
+            [2.4, 15.0],
+            [-2.4, 15.0]
+          ],
+          greeting: '"Hold on! Why are you wandering the halls instead of being in class?"',
+          excuses: [
+            {
+              text: '"The fire alarm went off in my head and I had to check the hall!"',
+              good: false,
+              reply: '"Nice try! No snacks for silly excuses—check your hall pass and keep moving."'
+            },
+            {
+              text: '"I was sent to pick up emergency lunch supplies for the group project!"',
+              good: true,
+              reply: '"Responsible teamwork! Here—take this snack before the bell rings."'
+            },
+            {
+              text: '"My desk chair floated away and I tracked it down here."',
+              good: false,
+              reply: '"Haha, very creative. No snack this time, head toward the rooms!"'
+            }
+          ],
+          snackOffer: { name: 'Granola Bar', emoji: '🥜', color: 0xb45309, room: 'South Hallway' }
+        },
+        {
+          name: 'Ms. Maple',
+          role: 'teacher',
+          emoji: '👩‍🏫',
+          shirtColor: 0xbe123c,
+          pantsColor: 0x1e293b,
+          skinColor: 0xc68642,
+          waypoints: [
+            [8.5, 8.0],
+            [18.0, 8.0],
+            [18.0, 18.0],
+            [8.5, 18.0]
+          ],
+          greeting: '"Excuse me! Why aren\'t you in your classroom right now?"',
+          excuses: [
+            {
+              text: '"I am delivering missing hall-pass notes to the cafeteria!"',
+              good: true,
+              reply: '"Oh, that\'s super helpful! You can have a treat for being so dependable."'
+            },
+            {
+              text: '"I forgot what year it is and walked out the door."',
+              good: false,
+              reply: '"It\'s snack time in spirit, not a time machine! No snack from me."'
+            },
+            {
+              text: '"The chalkboard asked me to go get some fresh air."',
+              good: false,
+              reply: '"Chalkboards don\'t talk, nice try! Better keep looking for snacks elsewhere."'
+            }
+          ],
+          snackOffer: { name: 'Fruit Cup', emoji: '🍓', color: 0xf43f5e, room: 'Cafeteria' }
+        }
+      ];
+
+      function createPersonMesh(cfg) {
+        const group = new THREE.Group();
+        const [startX, startZ] = cfg.waypoints[0];
+        group.position.set(startX, 0, startZ);
+
+        const skinMat = new THREE.MeshStandardMaterial({ color: cfg.skinColor, roughness: 0.6 });
+        const shirtMat = new THREE.MeshStandardMaterial({ color: cfg.shirtColor, roughness: 0.65 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: cfg.pantsColor, roughness: 0.75 });
+        const badgeMat = new THREE.MeshStandardMaterial({
+          color: cfg.role === 'teacher' ? 0xfacc15 : 0x38bdf8,
+          emissive: cfg.role === 'teacher' ? 0xca8a04 : 0x0284c7,
+          emissiveIntensity: 0.25
+        });
+
+        // Legs
+        const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.2), pantsMat);
+        leftLeg.position.set(-0.12, 0.36, 0);
+        leftLeg.castShadow = true;
+        group.add(leftLeg);
+
+        const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.2), pantsMat);
+        rightLeg.position.set(0.12, 0.36, 0);
+        rightLeg.castShadow = true;
+        group.add(rightLeg);
+
+        // Torso
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.68, 0.28), shirtMat);
+        torso.position.set(0, 1.06, 0);
+        torso.castShadow = true;
+        group.add(torso);
+
+        // Role sash / lanyard marker so teachers vs students are clear in 3D
+        const marker = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.1, 0.3), badgeMat);
+        marker.position.set(0, 1.28, 0);
+        group.add(marker);
+
+        // Head
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.36), skinMat);
+        head.position.set(0, 1.6, 0);
+        head.castShadow = true;
+        group.add(head);
+
+        // Floating name/role badge above head
+        const labelTex = createSnackLabelTexture(
+          cfg.emoji,
+          cfg.role === 'teacher' ? `Tchr ${cfg.name}` : cfg.name
+        );
+        const labelMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.15, 0.56),
+          new THREE.MeshBasicMaterial({ map: labelTex, transparent: true })
+        );
+        labelMesh.position.set(0, 2.15, 0);
+        group.add(labelMesh);
+
+        scene.add(group);
+
+        return {
+          group: group,
+          leftLeg: leftLeg,
+          rightLeg: rightLeg,
+          label: labelMesh,
+          walkPhase: Math.random() * Math.PI * 2
+        };
+      }
+
+      function clearNpcs() {
+        npcs.forEach((n) => {
+          if (n.group && n.group.parent) {
+            n.group.parent.remove(n.group);
+          }
+        });
+        npcs.length = 0;
+      }
+
+      function spawnNpcs() {
+        clearNpcs();
+        NPC_ROSTER.forEach((cfg, idx) => {
+          const visual = createPersonMesh(cfg);
+          const [sx, sz] = cfg.waypoints[0];
+          npcs.push({
+            id: idx,
+            name: cfg.name,
+            role: cfg.role,
+            emoji: cfg.emoji,
+            waypoints: cfg.waypoints,
+            waypointIndex: 1 % cfg.waypoints.length,
+            speed: cfg.role === 'teacher' ? 2.1 : 2.5,
+            greeting: cfg.greeting || '',
+            excuses: cfg.excuses || [],
+            snackOffer: cfg.snackOffer,
+            x: sx,
+            z: sz,
+            talkedTo: false,
+            cooldownTimer: 0,
+            group: visual.group,
+            leftLeg: visual.leftLeg,
+            rightLeg: visual.rightLeg,
+            label: visual.label,
+            walkPhase: visual.walkPhase
+          });
+        });
+      }
+
+      function updateNpcs(dt) {
+        for (let i = 0; i < npcs.length; i++) {
+          const npc = npcs[i];
+          if (npc.cooldownTimer > 0) {
+            npc.cooldownTimer = Math.max(0, npc.cooldownTimer - dt);
+          }
+
+          // Keep floating label facing player camera
+          npc.label.lookAt(camera.position);
+
+          // Pause walking while this NPC is currently talking to player
+          if (gameState === 'dialogue' && activeNpc && activeNpc.id === npc.id) {
+            npc.leftLeg.rotation.x = 0;
+            npc.rightLeg.rotation.x = 0;
+            continue;
+          }
+
+          const target = npc.waypoints[npc.waypointIndex];
+          const dx = target[0] - npc.x;
+          const dz = target[1] - npc.z;
+          const dist = Math.hypot(dx, dz);
+
+          if (dist < 0.25) {
+            npc.waypointIndex = (npc.waypointIndex + 1) % npc.waypoints.length;
+          } else {
+            const step = Math.min(dist, npc.speed * dt);
+            const nx = npc.x + (dx / dist) * step;
+            const nz = npc.z + (dz / dist) * step;
+
+            // Only advance if clear of static school furniture/walls
+            if (canMoveTo(nx, nz)) {
+              npc.x = nx;
+              npc.z = nz;
+            } else {
+              npc.waypointIndex = (npc.waypointIndex + 1) % npc.waypoints.length;
+            }
+
+            npc.group.position.set(npc.x, 0, npc.z);
+            npc.group.rotation.y = Math.atan2(dx, dz);
+
+            // Simple leg swing animation while walking
+            npc.walkPhase += dt * 7.5;
+            const swing = Math.sin(npc.walkPhase) * 0.45;
+            npc.leftLeg.rotation.x = swing;
+            npc.rightLeg.rotation.x = -swing;
+          }
+
+          // Check encounter with player during active gameplay
+          if (gameState === 'playing' && npc.cooldownTimer <= 0) {
+            const playerDist = Math.hypot(camera.position.x - npc.x, camera.position.z - npc.z);
+            if (playerDist <= NPC_ENCOUNTER_RADIUS) {
+              openNpcDialogue(npc);
+              break;
+            }
+          }
+        }
+      }
+
+      function closeNpcDialogue(cooldownSec = 4.0) {
+        if (activeNpc) {
+          activeNpc.cooldownTimer = cooldownSec;
+        }
+        activeNpc = null;
+        teacherExcuseStep = false;
+        pendingTeacherSnack = null;
+        const modal = document.getElementById('dialogue-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (gameState === 'dialogue') {
+          gameState = 'playing';
+          lastFrameTime = performance.now() / 1000;
+          updateTouchControlsVisibility();
+        }
+      }
+
+      function grantSnackFromNpc(npc, customSnack) {
+        const collectedCount = snacks.filter((s) => s.collected).length;
+        if (collectedCount >= TOTAL_SNACKS) {
+          closeNpcDialogue(4.0);
+          return;
+        }
+
+        // Mark one uncollected snack as collected so total snack progress advances cleanly
+        const remaining = snacks.find((s) => !s.collected);
+        if (remaining) {
+          remaining.collected = true;
+          remaining.group.visible = false;
+        }
+
+        const snackLabel = customSnack ? `${customSnack.emoji} ${customSnack.name}` : '🍪 Bonus Snack';
+        const newCount = snacks.filter((s) => s.collected).length;
+        SoundFX.playPickup(newCount);
+        updateHudCounters();
+
+        closeNpcDialogue(6.0);
+        if (newCount >= TOTAL_SNACKS) {
+          triggerWin();
+        } else {
+          showToast(`${npc.name} shared a ${snackLabel}! (${newCount}/${TOTAL_SNACKS})`);
+        }
+      }
+
+      function renderDialogueChoices(buttonsConfig) {
+        const choicesContainer = document.getElementById('dialogue-choices');
+        choicesContainer.innerHTML = '';
+
+        buttonsConfig.forEach((cfg) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `choice-btn w-full text-left px-4 py-3 rounded-2xl border font-semibold text-xs sm:text-sm cursor-pointer ${cfg.styleClass}`;
+          btn.textContent = cfg.label;
+          btn.addEventListener('click', cfg.onClick);
+          choicesContainer.appendChild(btn);
+        });
+      }
+
+      function openNpcDialogue(npc) {
+        gameState = 'dialogue';
+        activeNpc = npc;
+        teacherExcuseStep = false;
+        pendingTeacherSnack = null;
+
+        // Release pointer lock so player can click dialogue choices smoothly
+        if (document.pointerLockElement === canvas) {
+          try {
+            document.exitPointerLock();
+          } catch (e) {}
+        }
+
+        // Stop movement keys while in dialogue
+        keys.forward = false;
+        keys.backward = false;
+        keys.left = false;
+        keys.right = false;
+        resetJoystick();
+        updateTouchControlsVisibility();
+
+        SoundFX.playTalk(npc.role === 'teacher');
+
+        document.getElementById('npc-avatar').textContent = npc.emoji;
+        document.getElementById('npc-name').textContent = npc.name;
+
+        const badge = document.getElementById('npc-role-badge');
+        const speechBox = document.getElementById('npc-speech-box');
+        const modal = document.getElementById('dialogue-modal');
+
+        if (npc.role === 'teacher') {
+          badge.textContent = 'Teacher • Hallway Check';
+          badge.className =
+            'inline-block text-[11px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full bg-rose-500/25 text-rose-200 border border-rose-400/40 mb-1';
+          speechBox.textContent = `${npc.greeting} (Pick an excuse for being out of class!)`;
+
+          renderDialogueChoices(
+            npc.excuses.map((exc) => ({
+              label: exc.text,
+              styleClass:
+                'bg-slate-800 hover:bg-slate-700 text-amber-100 border-amber-400/40',
+              onClick: () => {
+                if (teacherExcuseStep) return;
+                teacherExcuseStep = true;
+                speechBox.textContent = exc.reply;
+
+                if (exc.good) {
+                  SoundFX.playPickup(1);
+                  pendingTeacherSnack = npc.snackOffer;
+                  renderDialogueChoices([
+                    {
+                      label: `🍪 "Thank you! May I take that ${npc.snackOffer.emoji} ${npc.snackOffer.name}?"`,
+                      styleClass:
+                        'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-300',
+                      onClick: () => grantSnackFromNpc(npc, pendingTeacherSnack)
+                    }
+                  ]);
+                } else {
+                  SoundFX.playBuzzer();
+                  renderDialogueChoices([
+                    {
+                      label: '🚶 Keep walking and look for more snacks',
+                      styleClass:
+                        'bg-slate-700 hover:bg-slate-600 text-slate-100 border-slate-400',
+                      onClick: () => closeNpcDialogue(5.0)
+                    }
+                  ]);
+                }
+              }
+            }))
+          );
+        } else {
+          badge.textContent = 'Student • Fellow Snack Hunter';
+          badge.className =
+            'inline-block text-[11px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full bg-sky-500/25 text-sky-200 border border-sky-400/40 mb-1';
+
+          if (npc.talkedTo) {
+            speechBox.textContent = `"Hey again! I already shared my ${npc.snackOffer.emoji} ${npc.snackOffer.name}—check the classrooms and cafeteria for more!"`;
+            renderDialogueChoices([
+              {
+                label: '👍 Got it, thanks!',
+                styleClass: 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-500',
+                onClick: () => closeNpcDialogue(4.0)
+              }
+            ]);
+          } else {
+            speechBox.textContent = `"Hey! Looking for snacks too? I have a ${npc.snackOffer.emoji} ${npc.snackOffer.name} in my bag."`;
+            renderDialogueChoices([
+              {
+                label: `🍪 "Can I have that ${npc.snackOffer.emoji} ${npc.snackOffer.name} for my stash?"`,
+                styleClass:
+                  'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-200',
+                onClick: () => {
+                  npc.talkedTo = true;
+                  grantSnackFromNpc(npc, npc.snackOffer);
+                }
+              },
+              {
+                label: '👋 "Keep it, I\'m just exploring!"',
+                styleClass:
+                  'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-500',
+                onClick: () => {
+                  npc.talkedTo = true;
+                  closeNpcDialogue(4.5);
+                  showToast(`You chatted with ${npc.name}.`);
+                }
+              }
+            ]);
+          }
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function updatePlayerMovement(dt) {
+        let forwardInput = 0;
+        let strafeInput = 0;
+
+        if (keys.forward) forwardInput += 1;
+        if (keys.backward) forwardInput -= 1;
+        if (keys.right) strafeInput += 1;
+        if (keys.left) strafeInput -= 1;
+
+        // Blend virtual joystick input if active
+        if (Math.abs(joystickVec.y) > 0.05) {
+          forwardInput += -joystickVec.y;
+        }
+        if (Math.abs(joystickVec.x) > 0.05) {
+          strafeInput += joystickVec.x;
+        }
+
+        // Normalize diagonal movement speed
+        const mag = Math.hypot(forwardInput, strafeInput);
+        if (mag > 1) {
+          forwardInput /= mag;
+          strafeInput /= mag;
+        }
+
+        // Compute horizontal forward & right vectors from camera yaw
+        const forwardX = -Math.sin(yaw);
+        const forwardZ = -Math.cos(yaw);
+        const rightX = Math.cos(yaw);
+        const rightZ = -Math.sin(yaw);
+
+        const moveX = (forwardX * forwardInput + rightX * strafeInput) * MOVE_SPEED * dt;
+        const moveZ = (forwardZ * forwardInput + rightZ * strafeInput) * MOVE_SPEED * dt;
+
+        let moved = false;
+        const currentX = camera.position.x;
+        const currentZ = camera.position.z;
+
+        // Sliding collision along X and Z independently
+        if (canMoveTo(currentX + moveX, currentZ)) {
+          camera.position.x += moveX;
+          if (Math.abs(moveX) > 0.0005) moved = true;
+        }
+        if (canMoveTo(camera.position.x, currentZ + moveZ)) {
+          camera.position.z += moveZ;
+          if (Math.abs(moveZ) > 0.0005) moved = true;
+        }
+
+        // Subtle head bob & footstep sound while walking
+        if (moved) {
+          stepTimer += dt;
+          camera.position.y = PLAYER_EYE_HEIGHT + Math.sin(stepTimer * 11) * 0.045;
+          if (stepTimer >= 0.42) {
+            stepTimer = 0;
+            SoundFX.playStep();
+          }
+        } else {
+          camera.position.y += (PLAYER_EYE_HEIGHT - camera.position.y) * Math.min(1, dt * 10);
+          stepTimer = 0.25;
+        }
+
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+      }
+
+      // =========================================================================
+      // 8. SNACK PICKUP, RADAR & UI UPDATES
+      // =========================================================================
+      function showToast(message) {
+        const toast = document.getElementById('toast-banner');
+        toast.textContent = message;
+        toast.classList.remove('opacity-0');
+        toast.classList.add('opacity-100');
+
+        if (toastTimeout) {
+          clearTimeout(toastTimeout);
+        }
+        toastTimeout = setTimeout(() => {
+          toast.classList.remove('opacity-100');
+          toast.classList.add('opacity-0');
+        }, 2200);
+      }
+
+      function formatTime(totalSec) {
+        const mins = Math.floor(totalSec / 60);
+        const secs = Math.floor(totalSec % 60);
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      function updateHudCounters() {
+        const collectedCount = snacks.filter((s) => s.collected).length;
+        document.getElementById('snack-counter').textContent = `${collectedCount} / ${TOTAL_SNACKS}`;
+        document.getElementById('timer-display').textContent = formatTime(elapsedSeconds);
+      }
+
+      function collectSnack(snack) {
+        if (snack.collected) return;
+        snack.collected = true;
+        snack.group.visible = false;
+
+        const collectedCount = snacks.filter((s) => s.collected).length;
+        SoundFX.playPickup(collectedCount);
+        updateHudCounters();
+
+        if (collectedCount >= TOTAL_SNACKS) {
+          triggerWin();
+        } else {
+          showToast(`${snack.emoji} Grabbed ${snack.name}! (${collectedCount}/${TOTAL_SNACKS})`);
+        }
+      }
+
+      function checkSnackProximity() {
+        const reticle = document.getElementById('reticle');
+        let anyClose = false;
+
+        for (let i = 0; i < snacks.length; i++) {
+          const s = snacks[i];
+          if (s.collected) continue;
+
+          const dist = Math.hypot(camera.position.x - s.x, camera.position.z - s.z);
+          if (dist <= PICKUP_RADIUS) {
+            collectSnack(s);
+            return;
+          }
+          if (dist <= PICKUP_RADIUS * 2.1) {
+            anyClose = true;
+          }
+        }
+
+        if (anyClose) {
+          reticle.classList.add('reticle-near');
+        } else {
+          reticle.classList.remove('reticle-near');
+        }
+      }
+
+      function updateCompass(nowSec) {
+        const compassText = document.getElementById('compass-text');
+        const compassArrow = document.getElementById('compass-arrow');
+
+        let nearest = null;
+        let bestDist = Infinity;
+
+        for (let i = 0; i < snacks.length; i++) {
+          const s = snacks[i];
+          if (s.collected) continue;
+          const d = Math.hypot(camera.position.x - s.x, camera.position.z - s.z);
+          if (d < bestDist) {
+            bestDist = d;
+            nearest = s;
+          }
+        }
+
+        if (!nearest) {
+          compassText.textContent = 'All snacks found!';
+          compassArrow.textContent = '★';
+          return;
+        }
+
+        // Angle from player to nearest snack relative to player's facing direction
+        const dx = nearest.x - camera.position.x;
+        const dz = nearest.z - camera.position.z;
+        const worldAngleToSnack = Math.atan2(-dx, -dz);
+        const relAngle = worldAngleToSnack - yaw;
+
+        // Rotate arrow indicator smoothly
+        compassArrow.style.transform = `rotate(${-relAngle}rad)`;
+
+        const pingActive = nowSec < radarPingActiveUntil;
+        if (pingActive) {
+          compassText.textContent = `Ping: ${nearest.emoji} ${nearest.name} in ${nearest.room} (~${Math.round(bestDist)}m)`;
+        } else if (bestDist < 5.5) {
+          compassText.textContent = `Snack very close! (~${Math.round(bestDist)}m)`;
+        } else {
+          compassText.textContent = `Nearest snack ~${Math.round(bestDist)}m away (Press H to ping)`;
+        }
+      }
+
+      function triggerRadarPing() {
+        if (gameState !== 'playing') return;
+        SoundFX.init();
+        SoundFX.playPing();
+        radarPingActiveUntil = performance.now() / 1000 + 4.5;
+
+        let nearest = null;
+        let bestDist = Infinity;
+        snacks.forEach((s) => {
+          if (!s.collected) {
+            const d = Math.hypot(camera.position.x - s.x, camera.position.z - s.z);
+            if (d < bestDist) {
+              bestDist = d;
+              nearest = s;
+            }
+          }
+        });
+
+        if (nearest) {
+          showToast(`🧭 Radar Ping: ${nearest.emoji} ${nearest.name} is in ${nearest.room}!`);
+        }
+      }
+
+      function triggerWin() {
+        gameState = 'won';
+        SoundFX.playWin();
+
+        if (document.pointerLockElement === canvas) {
+          try {
+            document.exitPointerLock();
+          } catch (e) {}
+        }
+
+        const modal = document.getElementById('overlay-modal');
+        document.getElementById('modal-title').textContent = 'Snack Master!';
+        document.getElementById('modal-subtitle').textContent =
+          'You searched every corner of the school and rescued all 10 snacks before the bell rang!';
+        document.getElementById('controls-guide').classList.add('hidden');
+        document.getElementById('win-stats').classList.remove('hidden');
+        document.getElementById('final-time-text').textContent =
+          `Completion Time: ${formatTime(elapsedSeconds)}`;
+        document.getElementById('start-play-btn').textContent = 'Play Again';
+        modal.classList.remove('hidden');
+        updateTouchControlsVisibility();
+      }
+
+      function resetAndStartGame() {
+        SoundFX.init();
+        elapsedSeconds = 0;
+        stepTimer = 0;
+        radarPingActiveUntil = 0;
+
+        // Ensure dialogue overlay is closed if restarting mid-conversation
+        const dialogueModal = document.getElementById('dialogue-modal');
+        dialogueModal.classList.add('hidden');
+        dialogueModal.classList.remove('flex');
+        activeNpc = null;
+
+        // Spawn player near the entrance of the central school hallway facing north
+        camera.position.set(0, PLAYER_EYE_HEIGHT, 6.5);
+        yaw = 0;
+        pitch = 0;
+        camera.rotation.set(0, 0, 0);
+
+        spawnSnacks();
+        spawnNpcs();
+        updateHudCounters();
+
+        gameState = 'playing';
+        document.getElementById('overlay-modal').classList.add('hidden');
+        document.getElementById('controls-guide').classList.remove('hidden');
+        document.getElementById('win-stats').classList.add('hidden');
+        updateTouchControlsVisibility();
+        showToast('🍪 Find all 10 snacks & talk to people in the school!');
+      }
+
+      // =========================================================================
+      // 9. INPUT LISTENERS (Keyboard, Mouse, Pointer Lock, Touch & Joystick)
+      // =========================================================================
+      function isTouchDevice() {
+        return ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+      }
+
+      function updateTouchControlsVisibility() {
+        const joystickZone = document.getElementById('joystick-zone');
+        const touchActions = document.getElementById('touch-actions');
+        if (isTouchDevice() && gameState === 'playing') {
+          joystickZone.style.display = 'block';
+          touchActions.style.display = 'flex';
+        } else {
+          joystickZone.style.display = 'none';
+          touchActions.style.display = 'none';
+        }
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        switch (e.code) {
+          case 'KeyW':
+          case 'ArrowUp':
+            keys.forward = true;
+            break;
+          case 'KeyS':
+          case 'ArrowDown':
+            keys.backward = true;
+            break;
+          case 'KeyA':
+          case 'ArrowLeft':
+            keys.left = true;
+            break;
+          case 'KeyD':
+          case 'ArrowRight':
+            keys.right = true;
+            break;
+          case 'KeyH':
+            triggerRadarPing();
+            break;
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        switch (e.code) {
+          case 'KeyW':
+          case 'ArrowUp':
+            keys.forward = false;
+            break;
+          case 'KeyS':
+          case 'ArrowDown':
+            keys.backward = false;
+            break;
+          case 'KeyA':
+          case 'ArrowLeft':
+            keys.left = false;
+            break;
+          case 'KeyD':
+          case 'ArrowRight':
+            keys.right = false;
+            break;
+        }
+      });
+
+      // Mouse look support (works both with pointer lock and simple drag)
+      canvas.addEventListener('mousedown', (e) => {
+        if (gameState !== 'playing') return;
+        SoundFX.init();
+        isDraggingLook = true;
+        lastLookX = e.clientX;
+        lastLookY = e.clientY;
+
+        if (!isTouchDevice() && canvas.requestPointerLock) {
+          try {
+            canvas.requestPointerLock();
+          } catch (err) {}
+        }
+      });
+
+      window.addEventListener('mouseup', () => {
+        isDraggingLook = false;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (gameState !== 'playing') return;
+
+        const sensitivity = 0.0024;
+        if (document.pointerLockElement === canvas) {
+          yaw -= e.movementX * sensitivity;
+          pitch -= e.movementY * sensitivity;
+          pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch));
+        } else if (isDraggingLook) {
+          const dx = e.clientX - lastLookX;
+          const dy = e.clientY - lastLookY;
+          lastLookX = e.clientX;
+          lastLookY = e.clientY;
+          yaw -= dx * sensitivity * 1.4;
+          pitch -= dy * sensitivity * 1.4;
+          pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch));
+        }
+      });
+
+      // Touch look drag on canvas (separate from virtual joystick)
+      const joystickZone = document.getElementById('joystick-zone');
+      const joystickKnob = document.getElementById('joystick-knob');
+
+      function updateJoystickKnob(clientX, clientY) {
+        const rect = joystickZone.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        const maxRadius = rect.width * 0.36;
+
+        let dx = clientX - centerX;
+        let dy = clientY - centerY;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist > maxRadius) {
+          dx = (dx / dist) * maxRadius;
+          dy = (dy / dist) * maxRadius;
+        }
+
+        joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        joystickVec.x = dx / maxRadius;
+        joystickVec.y = dy / maxRadius;
+      }
+
+      function resetJoystick() {
+        joystickTouchId = null;
+        joystickVec.x = 0;
+        joystickVec.y = 0;
+        joystickKnob.style.transform = 'translate(0px, 0px)';
+      }
+
+      joystickZone.addEventListener('touchstart', (e) => {
+        if (gameState !== 'playing') return;
+        e.preventDefault();
+        const touch = e.changedTouches[0];
+        joystickTouchId = touch.identifier;
+        updateJoystickKnob(touch.clientX, touch.clientY);
+      }, { passive: false });
+
+      joystickZone.addEventListener('touchmove', (e) => {
+        if (gameState !== 'playing' || joystickTouchId === null) return;
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === joystickTouchId) {
+            updateJoystickKnob(t.clientX, t.clientY);
+            break;
+          }
+        }
+      }, { passive: false });
+
+      joystickZone.addEventListener('touchend', (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joystickTouchId) {
+            resetJoystick();
+          }
+        }
+      });
+
+      joystickZone.addEventListener('touchcancel', resetJoystick);
+
+      canvas.addEventListener('touchstart', (e) => {
+        if (gameState !== 'playing') return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier !== joystickTouchId && lookTouchId === null) {
+            lookTouchId = t.identifier;
+            lastLookX = t.clientX;
+            lastLookY = t.clientY;
+          }
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if (gameState !== 'playing' || lookTouchId === null) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === lookTouchId) {
+            const dx = t.clientX - lastLookX;
+            const dy = t.clientY - lastLookY;
+            lastLookX = t.clientX;
+            lastLookY = t.clientY;
+            yaw -= dx * 0.0055;
+            pitch -= dy * 0.0055;
+            pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch));
+          }
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchend', (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === lookTouchId) {
+            lookTouchId = null;
+          }
+        }
+      });
+
+      // UI Button Handlers
+      document.getElementById('start-play-btn').addEventListener('click', resetAndStartGame);
+      document.getElementById('restart-top-btn').addEventListener('click', resetAndStartGame);
+      document.getElementById('touch-hint-btn').addEventListener('click', triggerRadarPing);
+
+      document.getElementById('sound-toggle-btn').addEventListener('click', () => {
+        SoundFX.init();
+        SoundFX.enabled = !SoundFX.enabled;
+        document.getElementById('sound-icon').textContent = SoundFX.enabled ? '🔊' : '🔇';
+        document.getElementById('sound-label').textContent = SoundFX.enabled ? 'Sound On' : 'Muted';
+      });
+
+      // Responsive window resize handler
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        updateTouchControlsVisibility();
+      });
+
+      // =========================================================================
+      // 10. ANIMATION LOOP
+      // =========================================================================
+      function animate(timestamp) {
+        requestAnimationFrame(animate);
+
+        const nowSec = (timestamp || performance.now()) / 1000;
+        const dt = lastFrameTime ? Math.min(0.05, nowSec - lastFrameTime) : 0.016;
+        lastFrameTime = nowSec;
+
+        // Animate floating snacks & billboard labels toward camera
+        for (let i = 0; i < floatingSnacks.length; i++) {
+          const s = floatingSnacks[i];
+          if (s.collected) continue;
+
+          s.body.rotation.y += dt * 1.8;
+          s.group.position.y = s.baseY + Math.sin(nowSec * 3.2 + s.phase) * 0.12;
+          s.label.lookAt(camera.position);
+
+          // Pulse aura brighter when radar ping is active
+          const isPinged = nowSec < radarPingActiveUntil;
+          s.aura.scale.setScalar(isPinged ? 1.45 + Math.sin(nowSec * 10) * 0.25 : 1.0);
+        }
+
+        if (gameState === 'playing') {
+          elapsedSeconds += dt;
+          updatePlayerMovement(dt);
+          updateNpcs(dt);
+          checkSnackProximity();
+          updateCompass(nowSec);
+          updateHudCounters();
+        } else if (gameState === 'dialogue') {
+          // Keep NPC labels oriented while paused in dialogue
+          updateNpcs(0);
+        } else if (gameState === 'menu') {
+          // Gentle scenic camera drift in the school hallway behind the start modal
+          camera.position.set(Math.sin(nowSec * 0.35) * 1.6, PLAYER_EYE_HEIGHT, 6.0);
+          camera.lookAt(0, PLAYER_EYE_HEIGHT, -8);
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      // Initialize world on window load
+      window.onload = function () {
+        try {
+          setupLighting();
+          buildSchoolEnvironment();
+          spawnSnacks();
+          spawnNpcs();
+          updateHudCounters();
+          camera.position.set(0, PLAYER_EYE_HEIGHT, 6.5);
+          requestAnimationFrame(animate);
+        } catch (err) {
+          showToast('Error loading 3D school scene.');
+        }
+      };
+    })();
+  </script>
+</body>
+</html>

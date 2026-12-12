@@ -1,0 +1,2642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hallway Scuttle - School Rat Stealth Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0f172a;
+      font-family: 'Nunito', sans-serif;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Fredoka', sans-serif;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1e293b;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Scrollable modal overlays so start/end screens work cleanly on any screen height */
+    .overlay-scroll {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      align-items: center;
+      padding: 16px;
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(6px);
+    }
+
+    .overlay-scroll.hidden {
+      display: none !important;
+    }
+
+    .modal-card {
+      margin: auto;
+      width: 100%;
+      max-width: 540px;
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border: 2px solid #334155;
+      border-radius: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      padding: 20px;
+      color: #f8fafc;
+    }
+
+    .btn-arcade {
+      background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+      border: 2px solid #fbbf24;
+      box-shadow: 0 5px 0 #92400e, 0 10px 20px rgba(245, 158, 11, 0.35);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+      cursor: pointer;
+    }
+
+    .btn-arcade:hover {
+      filter: brightness(1.07);
+    }
+
+    .btn-arcade:active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 #92400e, 0 4px 10px rgba(245, 158, 11, 0.25);
+    }
+
+    .btn-secondary {
+      background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+      border: 2px solid #475569;
+      box-shadow: 0 4px 0 #0f172a;
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+      cursor: pointer;
+    }
+
+    .btn-secondary:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #0f172a;
+    }
+
+    .rat-swatch {
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      cursor: pointer;
+    }
+
+    .rat-swatch:hover {
+      transform: translateY(-2px);
+    }
+
+    .rat-swatch.selected {
+      border-color: #fbbf24 !important;
+      background: rgba(251, 191, 36, 0.16) !important;
+      box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.35);
+    }
+
+    .floor-btn.selected {
+      border-color: #38bdf8 !important;
+      background: rgba(56, 189, 248, 0.2) !important;
+      color: #7dd3fc !important;
+    }
+
+    /* Touch Controls - Raised safely above Google Sites / mobile iframe bottom bars */
+    #touch-controls {
+      touch-action: none;
+    }
+
+    #joystick-zone {
+      bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+      left: max(18px, env(safe-area-inset-left, 18px));
+    }
+
+    #btn-touch-dash {
+      bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+      right: max(18px, env(safe-area-inset-right, 18px));
+    }
+
+    @keyframes pulseBanner {
+      0%, 100% { transform: translate(-50%, 0) scale(1); }
+      50% { transform: translate(-50%, -3px) scale(1.03); }
+    }
+
+    .banner-pulse {
+      animation: pulseBanner 1.8s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <!-- Main Interactive Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top HUD Bar -->
+    <div id="hud-top" class="pointer-events-none absolute top-0 left-0 right-0 z-20 flex flex-wrap items-start justify-between gap-2 p-2.5 sm:p-4 hidden">
+      <!-- Left HUD: Floor/Period, Hearts, Snacks, Score -->
+      <div class="flex flex-col gap-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="pointer-events-auto flex items-center gap-2 rounded-2xl border border-slate-700/90 bg-slate-900/90 px-3 py-1.5 shadow-lg backdrop-blur">
+            <span id="hud-period" class="font-display text-xs sm:text-sm font-bold tracking-wide text-amber-400">1ST FLOOR • PERIOD 1</span>
+            <span class="text-slate-600">|</span>
+            <div id="hud-hearts" class="flex items-center gap-0.5 text-sm sm:text-base" title="Lives">❤️❤️❤️</div>
+          </div>
+
+          <button id="btn-mute" type="button" class="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700 bg-slate-900/90 text-base text-slate-200 shadow-lg hover:border-amber-400" title="Toggle Sound">
+            🔊
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="rounded-2xl border border-slate-700/90 bg-slate-900/90 px-3 py-1.5 shadow-lg backdrop-blur">
+            <div class="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-100">
+              <span>🧀</span>
+              <span id="hud-snacks">Snacks: 0/8 (1F:4 • 2F:4)</span>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-slate-700/90 bg-slate-900/90 px-3 py-1.5 shadow-lg backdrop-blur">
+            <span id="hud-score" class="text-xs sm:text-sm font-extrabold text-emerald-400">Score: 0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right HUD: Reserved space for Canvas Minimap (drawn directly in top-right corner) -->
+      <div class="w-[136px] h-[116px] sm:w-[168px] sm:h-[144px] pointer-events-none"></div>
+    </div>
+
+    <!-- Center Toast / Event Notification -->
+    <div id="toast-banner" class="pointer-events-none fixed top-24 left-1/2 z-30 -translate-x-1/2 rounded-full border border-amber-400/70 bg-slate-900/95 px-4 py-1.5 text-center font-display text-xs sm:text-sm font-bold text-amber-300 shadow-xl opacity-0 transition-opacity duration-300">
+      All snacks collected! Head to the 1st Floor Exit!
+    </div>
+
+    <!-- Bottom HUD: Stamina & Stealth Status -->
+    <div id="hud-bottom" class="pointer-events-none absolute bottom-[174px] sm:bottom-12 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2.5 sm:gap-3 rounded-2xl border border-slate-700/90 bg-slate-900/90 px-3 sm:px-4 py-1.5 sm:py-2 shadow-xl backdrop-blur hidden">
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-extrabold uppercase tracking-wider text-sky-400">Dash</span>
+        <div class="h-3 w-20 sm:w-32 overflow-hidden rounded-full bg-slate-800 border border-slate-700">
+          <div id="hud-stamina-bar" class="h-full w-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-75"></div>
+        </div>
+      </div>
+      <span class="text-slate-600">|</span>
+      <div id="hud-stealth-badge" class="rounded-full bg-slate-800 px-2.5 py-0.5 text-xs font-extrabold tracking-wide text-slate-300 border border-slate-700">
+        SNEAKING
+      </div>
+    </div>
+
+    <!-- Mobile / Touch Controls -->
+    <div id="touch-controls" class="pointer-events-none absolute inset-0 z-20 hidden">
+      <!-- Virtual Joystick Zone (Bottom-Left) -->
+      <div id="joystick-zone" class="pointer-events-auto absolute h-28 w-28 sm:h-32 sm:w-32 rounded-full border-2 border-slate-400/50 bg-slate-900/55 backdrop-blur-sm flex items-center justify-center shadow-xl">
+        <div id="joystick-knob" class="h-11 w-11 sm:h-12 sm:w-12 rounded-full bg-amber-400/85 border-2 border-amber-200 shadow-lg transition-transform duration-75"></div>
+      </div>
+
+      <!-- Dash Button (Bottom-Right) -->
+      <button id="btn-touch-dash" type="button" class="pointer-events-auto absolute flex h-[74px] w-[74px] sm:h-20 sm:w-20 items-center justify-center rounded-full border-2 border-sky-300 bg-sky-500/85 font-display text-sm font-bold text-white shadow-xl active:scale-95">
+        DASH
+      </button>
+    </div>
+
+    <!-- START / RAT CUSTOMIZER SCREEN -->
+    <div id="screen-title" class="overlay-scroll">
+      <div class="modal-card">
+        <div class="text-center mb-3">
+          <div class="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-300 mb-1.5">
+            <span>🐀</span> 2-Floor School Stealth Arcade
+          </div>
+          <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+            Hallway <span class="text-amber-400">Scuttle</span>
+          </h1>
+          <p class="mt-1 text-xs sm:text-sm text-slate-300">
+            Raid snacks across <strong class="text-white">both floors</strong>, use the <strong class="text-sky-300">Stairs</strong> between 1F &amp; 2F, hide under desks, and escape out the <strong class="text-emerald-400">1st Floor Exit</strong>!
+          </p>
+        </div>
+
+        <!-- Live Rat Preview + Color Picker -->
+        <div class="rounded-2xl border border-slate-700/90 bg-slate-900/80 p-3 mb-3">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-display text-sm font-bold text-amber-300">Choose Your Rat</span>
+            <span id="selected-rat-label" class="text-xs font-extrabold text-slate-300">Classic Gray</span>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-center gap-3">
+            <!-- Live Animated Rat Canvas -->
+            <div class="flex-shrink-0 rounded-xl border border-slate-700 bg-slate-800/90 p-1.5 shadow-inner">
+              <canvas id="rat-preview-canvas" width="110" height="84" class="block rounded-lg"></canvas>
+            </div>
+
+            <!-- 6 Color Swatches -->
+            <div id="rat-palette-grid" class="grid grid-cols-3 gap-2 w-full">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Starting Floor Selector -->
+        <div class="rounded-2xl border border-slate-700/90 bg-slate-900/80 p-3 mb-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="font-display text-sm font-bold text-sky-300">Starting Floor</div>
+              <div class="text-[11px] text-slate-400">Both floors are connected by the stairs</div>
+            </div>
+            <div class="flex gap-1.5">
+              <button id="btn-floor-1" type="button" class="floor-btn selected rounded-xl border border-slate-600 bg-slate-800 px-3 py-1.5 text-xs font-extrabold text-slate-200">
+                1st Floor
+              </button>
+              <button id="btn-floor-2" type="button" class="floor-btn rounded-xl border border-slate-600 bg-slate-800 px-3 py-1.5 text-xs font-extrabold text-slate-200">
+                2nd Floor
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Compact Controls Legend -->
+        <div class="grid grid-cols-2 gap-2 text-xs text-slate-300 bg-slate-900/60 rounded-xl p-2.5 border border-slate-800 mb-4">
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-slate-800 px-1.5 py-0.5 font-bold text-amber-300 border border-slate-700">WASD / Arrows</span>
+            <span>Scuttle</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-slate-800 px-1.5 py-0.5 font-bold text-sky-300 border border-slate-700">Space / Shift</span>
+            <span>Dash Burst</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-slate-800 px-1.5 py-0.5 font-bold text-emerald-300 border border-slate-700">Desks / Sofas</span>
+            <span>Hide from Staff</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-slate-800 px-1.5 py-0.5 font-bold text-purple-300 border border-slate-700">Vents &amp; Stairs</span>
+            <span>Shortcuts</span>
+          </div>
+        </div>
+
+        <!-- Primary Start Button -->
+        <button id="btn-start" type="button" class="btn-arcade w-full rounded-2xl py-3.5 font-display text-lg sm:text-xl font-bold tracking-wide text-slate-950">
+          START PERIOD 1
+        </button>
+      </div>
+    </div>
+
+    <!-- PERIOD COMPLETE / NEXT LEVEL MODAL -->
+    <div id="screen-level" class="overlay-scroll hidden">
+      <div class="modal-card text-center">
+        <div class="text-4xl mb-2">🎉🧀</div>
+        <h2 id="level-clear-title" class="font-display text-2xl sm:text-3xl font-bold text-amber-400">
+          Period 1 Cleared!
+        </h2>
+        <p id="level-clear-desc" class="mt-1 text-sm text-slate-300">
+          You raided every snack across both floors and escaped!
+        </p>
+
+        <div class="my-4 grid grid-cols-2 gap-3 rounded-2xl border border-slate-700 bg-slate-900/80 p-3">
+          <div>
+            <div class="text-xs font-bold uppercase text-slate-400">Period Bonus</div>
+            <div id="level-bonus-score" class="font-display text-xl font-bold text-emerald-400">+500</div>
+          </div>
+          <div>
+            <div class="text-xs font-bold uppercase text-slate-400">Total Score</div>
+            <div id="level-total-score" class="font-display text-xl font-bold text-amber-300">1250</div>
+          </div>
+        </div>
+
+        <button id="btn-next-level" type="button" class="btn-arcade w-full rounded-2xl py-3.5 font-display text-lg font-bold text-slate-950">
+          START PERIOD 2
+        </button>
+      </div>
+    </div>
+
+    <!-- GAME OVER MODAL -->
+    <div id="screen-gameover" class="overlay-scroll hidden">
+      <div class="modal-card text-center">
+        <div class="text-4xl mb-2">🚨🧹</div>
+        <h2 class="font-display text-2xl sm:text-3xl font-bold text-rose-400">
+          Busted by School Staff!
+        </h2>
+        <p id="gameover-reason" class="mt-1 text-sm text-slate-300">
+          The janitor caught you red-pawed in the hallway!
+        </p>
+
+        <div class="my-4 grid grid-cols-2 gap-3 rounded-2xl border border-slate-700 bg-slate-900/80 p-3">
+          <div>
+            <div class="text-xs font-bold uppercase text-slate-400">Reached</div>
+            <div id="gameover-period" class="font-display text-xl font-bold text-sky-300">Period 1</div>
+          </div>
+          <div>
+            <div class="text-xs font-bold uppercase text-slate-400">Final Score</div>
+            <div id="gameover-score" class="font-display text-xl font-bold text-amber-300">0</div>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <button id="btn-retry" type="button" class="btn-arcade flex-1 rounded-2xl py-3 font-display text-base sm:text-lg font-bold text-slate-950">
+            TRY AGAIN
+          </button>
+          <button id="btn-change-rat" type="button" class="btn-secondary flex-1 rounded-2xl py-3 font-display text-base sm:text-lg font-bold text-slate-200">
+            CHANGE RAT
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ============================================================================
+    // 1. CANVAS SETUP & SAFE ROUNDED RECT HELPER
+    // ============================================================================
+    const gameContainer = document.getElementById('game-container');
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    if (!CanvasRenderingContext2D.prototype.roundRect) {
+      CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+        if (typeof r === 'number') r = { tl: r, tr: r, br: r, bl: r };
+        else r = { tl: 0, tr: 0, br: 0, bl: 0, ...r };
+        this.moveTo(x + r.tl, y);
+        this.lineTo(x + w - r.tr, y);
+        this.quadraticCurveTo(x + w, y, x + w, y + r.tr);
+        this.lineTo(x + w, y + h - r.br);
+        this.quadraticCurveTo(x + w, y + h, x + w - r.br, y + h);
+        this.lineTo(x + r.bl, y + h);
+        this.quadraticCurveTo(x, y + h, x, y + h - r.bl);
+        this.lineTo(x, y + r.tl);
+        this.quadraticCurveTo(x, y, x + r.tl, y);
+        return this;
+      };
+    }
+
+    function resizeCanvas() {
+      const rect = gameContainer.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.round(rect.width || window.innerWidth));
+      canvas.height = Math.max(1, Math.round(rect.height || window.innerHeight));
+    }
+    window.addEventListener('resize', resizeCanvas);
+    if (window.ResizeObserver) {
+      new ResizeObserver(resizeCanvas).observe(gameContainer);
+    }
+    resizeCanvas();
+
+    // ============================================================================
+    // 2. RAT COLOR PALETTES & LIVE PREVIEW
+    // ============================================================================
+    const RAT_PALETTES = [
+      {
+        id: 'gray',
+        name: 'Classic Gray',
+        body: '#64748b',
+        bodyDark: '#475569',
+        belly: '#cbd5e1',
+        ear: '#f472b6',
+        earInner: '#fbcfe8',
+        tail: '#f9a8d4',
+        eye: '#0f172a',
+        hooded: false
+      },
+      {
+        id: 'white',
+        name: 'Lab White',
+        body: '#f8fafc',
+        bodyDark: '#cbd5e1',
+        belly: '#ffffff',
+        ear: '#fda4af',
+        earInner: '#ffe4e6',
+        tail: '#fda4af',
+        eye: '#ef4444',
+        hooded: false
+      },
+      {
+        id: 'brown',
+        name: 'Cinnamon Brown',
+        body: '#92400e',
+        bodyDark: '#78350f',
+        belly: '#fde68a',
+        ear: '#f9a8d4',
+        earInner: '#fbcfe8',
+        tail: '#f472b6',
+        eye: '#0f172a',
+        hooded: false
+      },
+      {
+        id: 'black',
+        name: 'Midnight Black',
+        body: '#1e293b',
+        bodyDark: '#0f172a',
+        belly: '#475569',
+        ear: '#e879f9',
+        earInner: '#f5d0fe',
+        tail: '#d946ef',
+        eye: '#facc15',
+        hooded: false
+      },
+      {
+        id: 'cheddar',
+        name: 'Golden Cheddar',
+        body: '#d97706',
+        bodyDark: '#b45309',
+        belly: '#fef3c7',
+        ear: '#fb7185',
+        earInner: '#fecdd3',
+        tail: '#fda4af',
+        eye: '#0f172a',
+        hooded: false
+      },
+      {
+        id: 'hooded',
+        name: 'Hooded Tuxedo',
+        body: '#f8fafc',
+        bodyDark: '#1e293b',
+        belly: '#e2e8f0',
+        ear: '#f472b6',
+        earInner: '#fbcfe8',
+        tail: '#f9a8d4',
+        eye: '#0f172a',
+        hooded: true
+      }
+    ];
+
+    let selectedRatId = localStorage.getItem('hallway_scuttle_rat') || 'gray';
+    function getSelectedPalette() {
+      return RAT_PALETTES.find(p => p.id === selectedRatId) || RAT_PALETTES[0];
+    }
+
+    function drawRatSprite(targetCtx, x, y, angle, scale, palette, animTime, isHidden, isDashing) {
+      targetCtx.save();
+      targetCtx.translate(x, y);
+      targetCtx.rotate(angle);
+      targetCtx.scale(scale, scale);
+
+      if (isHidden) {
+        targetCtx.globalAlpha = 0.48;
+      }
+
+      // Dash aura
+      if (isDashing) {
+        targetCtx.save();
+        targetCtx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+        targetCtx.beginPath();
+        targetCtx.ellipse(-4, 0, 26, 16, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.restore();
+      }
+
+      // Animated wiggling tail
+      const tailWag = Math.sin(animTime * 11) * 6;
+      const tailWag2 = Math.cos(animTime * 9) * 5;
+      targetCtx.strokeStyle = palette.tail;
+      targetCtx.lineWidth = 3.2;
+      targetCtx.lineCap = 'round';
+      targetCtx.beginPath();
+      targetCtx.moveTo(-14, 0);
+      targetCtx.bezierCurveTo(-24, tailWag, -32, -tailWag2, -41, tailWag * 0.8);
+      targetCtx.stroke();
+
+      // Scurrying little paws
+      const step = Math.sin(animTime * 18) * 3.5;
+      targetCtx.fillStyle = palette.ear;
+      targetCtx.beginPath();
+      targetCtx.ellipse(7 + step, -9, 3.5, 2.2, 0.3, 0, Math.PI * 2);
+      targetCtx.ellipse(7 - step, 9, 3.5, 2.2, -0.3, 0, Math.PI * 2);
+      targetCtx.ellipse(-8 - step, -9.5, 4, 2.4, -0.2, 0, Math.PI * 2);
+      targetCtx.ellipse(-8 + step, 9.5, 4, 2.4, 0.2, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // Main torso
+      targetCtx.fillStyle = palette.body;
+      targetCtx.strokeStyle = '#0f172a';
+      targetCtx.lineWidth = 1.8;
+      targetCtx.beginPath();
+      targetCtx.ellipse(-2, 0, 15, 10.5, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.stroke();
+
+      // Hooded dorsal stripe & head patch for Tuxedo rat
+      if (palette.hooded) {
+        targetCtx.fillStyle = palette.bodyDark;
+        targetCtx.beginPath();
+        targetCtx.ellipse(-3, 0, 11, 3.6, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+      }
+
+      // Snout / Head
+      targetCtx.fillStyle = palette.hooded ? palette.bodyDark : palette.body;
+      targetCtx.beginPath();
+      targetCtx.moveTo(6, -8.5);
+      targetCtx.quadraticCurveTo(18, -5, 22, 0);
+      targetCtx.quadraticCurveTo(18, 5, 6, 8.5);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.stroke();
+
+      // Round Ears (with subtle twitch)
+      const earTwitch = Math.sin(animTime * 7) * 0.08;
+      for (const side of [-1, 1]) {
+        targetCtx.save();
+        targetCtx.translate(5, side * 8.5);
+        targetCtx.rotate(side * (0.35 + earTwitch));
+        targetCtx.fillStyle = palette.ear;
+        targetCtx.beginPath();
+        targetCtx.ellipse(0, 0, 4.8, 3.6, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.stroke();
+
+        targetCtx.fillStyle = palette.earInner;
+        targetCtx.beginPath();
+        targetCtx.ellipse(0.5, 0, 2.6, 1.9, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.restore();
+      }
+
+      // Eyes
+      targetCtx.fillStyle = palette.eye;
+      targetCtx.beginPath();
+      targetCtx.arc(13, -4.2, 2.1, 0, Math.PI * 2);
+      targetCtx.arc(13, 4.2, 2.1, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // Eye specular shine
+      targetCtx.fillStyle = '#ffffff';
+      targetCtx.beginPath();
+      targetCtx.arc(13.6, -4.8, 0.75, 0, Math.PI * 2);
+      targetCtx.arc(13.6, 3.6, 0.75, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // Pink Nose
+      targetCtx.fillStyle = '#fb7185';
+      targetCtx.beginPath();
+      targetCtx.arc(22, 0, 2.3, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // Twitching Whiskers
+      const whiskerTwitch = Math.sin(animTime * 14) * 1.4;
+      targetCtx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+      targetCtx.lineWidth = 1.1;
+      for (const side of [-1, 1]) {
+        targetCtx.beginPath();
+        targetCtx.moveTo(19, side * 2.2);
+        targetCtx.lineTo(24, side * (8 + whiskerTwitch));
+        targetCtx.moveTo(18, side * 2.8);
+        targetCtx.lineTo(21, side * (10 - whiskerTwitch));
+        targetCtx.stroke();
+      }
+
+      targetCtx.restore();
+    }
+
+    function initRatCustomizerUI() {
+      const grid = document.getElementById('rat-palette-grid');
+      const label = document.getElementById('selected-rat-label');
+      grid.innerHTML = '';
+
+      for (const pal of RAT_PALETTES) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `rat-swatch flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-2 py-1.5 text-left ${pal.id === selectedRatId ? 'selected' : ''}`;
+        btn.innerHTML = `
+          <span class="inline-block h-4 w-4 flex-shrink-0 rounded-full border border-slate-900 shadow" style="background: ${pal.hooded ? `linear-gradient(135deg, ${pal.bodyDark} 50%, ${pal.body} 50%)` : pal.body};"></span>
+          <span class="truncate text-[11px] font-extrabold text-slate-200">${pal.name.split(' ')[1] || pal.name}</span>
+        `;
+        btn.addEventListener('click', () => {
+          selectedRatId = pal.id;
+          localStorage.setItem('hallway_scuttle_rat', pal.id);
+          label.textContent = pal.name;
+          document.querySelectorAll('.rat-swatch').forEach(el => el.classList.remove('selected'));
+          btn.classList.add('selected');
+        });
+        grid.appendChild(btn);
+      }
+      label.textContent = getSelectedPalette().name;
+    }
+
+    // ============================================================================
+    // 3. SYNTHESIZED WEB AUDIO SOUND EFFECTS
+    // ============================================================================
+    let audioCtx = null;
+    let isMuted = false;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playTone(freq, endFreq, duration, type = 'sine', vol = 0.14) {
+      if (isMuted) return;
+      ensureAudio();
+      if (!audioCtx) return;
+      try {
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== freq) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+        }
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      } catch (e) {
+        // Ignore audio errors on restricted devices
+      }
+    }
+
+    const sfx = {
+      snack: () => {
+        playTone(540, 880, 0.11, 'triangle', 0.16);
+        setTimeout(() => playTone(760, 1180, 0.12, 'sine', 0.14), 60);
+      },
+      dash: () => playTone(260, 520, 0.14, 'sine', 0.12),
+      vent: () => {
+        playTone(320, 140, 0.18, 'triangle', 0.15);
+        setTimeout(() => playTone(180, 480, 0.2, 'triangle', 0.15), 110);
+      },
+      stairs: () => {
+        playTone(360, 440, 0.08, 'triangle', 0.14);
+        setTimeout(() => playTone(440, 540, 0.08, 'triangle', 0.14), 80);
+        setTimeout(() => playTone(540, 660, 0.12, 'triangle', 0.15), 160);
+      },
+      alert: () => {
+        playTone(880, 960, 0.09, 'square', 0.11);
+        setTimeout(() => playTone(980, 740, 0.16, 'square', 0.11), 95);
+      },
+      hurt: () => playTone(220, 75, 0.32, 'sawtooth', 0.18),
+      win: () => {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+          setTimeout(() => playTone(f, f * 1.03, 0.22, 'triangle', 0.16), idx * 100);
+        });
+      }
+    };
+
+    // ============================================================================
+    // 4. TWO-FLOOR SCHOOL BLUEPRINTS (1ST FLOOR & 2ND FLOOR CONNECTED BY STAIRS)
+    // ============================================================================
+    const FLOORS = {
+      // --------------------------------------------------------------------------
+      // 1ST FLOOR: The Lounge (2A), Room 101 (2B), Room 102 (2C), Room 103 (2D),
+      // Tiled Restroom, Stairwell (Up to 2F), and Main Building Exit (1F EXIT)
+      // --------------------------------------------------------------------------
+      1: {
+        name: '1st Floor',
+        shortName: '1F',
+        worldW: 1480,
+        worldH: 1080,
+        playerStart: { x: 1020, y: 345 },
+        stairLink: {
+          x: 1070,
+          y: 515,
+          w: 190,
+          h: 110,
+          targetFloor: 2,
+          targetPos: { x: 1850, y: 760 },
+          label: 'STAIRS ▲ 2F'
+        },
+        exitVent: {
+          x: 1315,
+          y: 515,
+          r: 34,
+          label: '1F EXIT'
+        },
+        rooms: [
+          { name: 'ROOM 102', x: 120, y: 120, w: 350, h: 410, color: '#e2e8f0' },
+          { name: 'ROOM 103', x: 470, y: 120, w: 350, h: 300, color: '#e2e8f0' },
+          { name: 'RESTROOM', x: 820, y: 250, w: 270, h: 170, color: '#cbd5e1', isRestroom: true },
+          { name: 'STAIRS', x: 890, y: 440, w: 470, h: 150, color: '#cbd5e1', isStairs: true },
+          { name: 'THE LOUNGE', x: 890, y: 590, w: 470, h: 360, color: '#fef3c7' }
+        ],
+        roomPolygons: [
+          // Room 101 (2B) with 45-degree diagonal top-right wall and bottom-left step
+          {
+            name: 'ROOM 101',
+            labelPos: { x: 395, y: 765 },
+            color: '#e2e8f0',
+            points: [
+              { x: 120, y: 530 },
+              { x: 470, y: 530 },
+              { x: 710, y: 770 },
+              { x: 710, y: 950 },
+              { x: 160, y: 950 },
+              { x: 160, y: 890 },
+              { x: 120, y: 890 }
+            ]
+          }
+        ],
+        corridorPolygons: [
+          // Central & Lower Hallway connecting all 1st Floor rooms & stairs
+          [
+            { x: 470, y: 420 },
+            { x: 890, y: 420 },
+            { x: 890, y: 950 },
+            { x: 710, y: 950 },
+            { x: 710, y: 770 },
+            { x: 470, y: 530 }
+          ]
+        ],
+        wallSegments: [
+          // Outer Perimeter
+          { x1: 120, y1: 120, x2: 820, y2: 120 },
+          { x1: 820, y1: 120, x2: 820, y2: 250 },
+          { x1: 820, y1: 250, x2: 1090, y2: 250 },
+          { x1: 1090, y1: 250, x2: 1090, y2: 440 },
+          { x1: 890, y1: 440, x2: 1360, y2: 440 },
+          { x1: 1360, y1: 440, x2: 1360, y2: 950 },
+          { x1: 160, y1: 950, x2: 1360, y2: 950 },
+          { x1: 160, y1: 890, x2: 160, y2: 950 },
+          { x1: 120, y1: 890, x2: 160, y2: 890 },
+          { x1: 120, y1: 120, x2: 120, y2: 890 },
+
+          // Room 102 (2C) & Room 103 (2D) Divider (with pass-through y=200..285)
+          { x1: 470, y1: 120, x2: 470, y2: 200 },
+          { x1: 470, y1: 285, x2: 470, y2: 530 },
+
+          // Room 102 Bottom Wall (doorway x=390..470)
+          { x1: 120, y1: 530, x2: 390, y2: 530 },
+
+          // Room 103 Bottom Wall (doorway x=710..795)
+          { x1: 470, y1: 420, x2: 710, y2: 420 },
+          { x1: 795, y1: 420, x2: 820, y2: 420 },
+
+          // Restroom Left & Bottom Walls (doorway y=420, x=825..895)
+          { x1: 820, y1: 250, x2: 820, y2: 420 },
+          { x1: 895, y1: 420, x2: 1090, y2: 420 },
+
+          // Room 101 (2B) Diagonal & Right Wall (doorway y=835..915)
+          { x1: 470, y1: 530, x2: 710, y2: 770 },
+          { x1: 710, y1: 770, x2: 710, y2: 835 },
+          { x1: 710, y1: 915, x2: 710, y2: 950 },
+
+          // Stairwell / Lounge Divider & Lounge Left Wall (double doorway y=635..745)
+          { x1: 890, y1: 590, x2: 1360, y2: 590 },
+          { x1: 890, y1: 590, x2: 890, y2: 635 },
+          { x1: 890, y1: 745, x2: 890, y2: 950 }
+        ],
+        pillars: [
+          { x: 458, y: 518, w: 24, h: 24 },
+          { x: 878, y: 578, w: 24, h: 24 }
+        ],
+        doorArcs: [
+          { x: 390, y: 530, r: 65, start: 0, end: Math.PI * 0.5 },
+          { x: 710, y: 420, r: 65, start: 0, end: Math.PI * 0.5 },
+          { x: 895, y: 420, r: 60, start: Math.PI * 0.5, end: Math.PI },
+          { x: 710, y: 835, r: 65, start: 0, end: Math.PI * 0.5 },
+          { x: 890, y: 635, r: 52, start: 0, end: Math.PI * 0.5 },
+          { x: 890, y: 745, r: 52, start: -Math.PI * 0.5, end: 0 }
+        ],
+        hideables: [
+          // Room 102 Desks
+          { x: 185, y: 190, w: 95, h: 52, label: 'DESK', color: '#b45309' },
+          { x: 185, y: 340, w: 95, h: 52, label: 'DESK', color: '#b45309' },
+          // Room 103 Desks
+          { x: 560, y: 180, w: 105, h: 52, label: 'DESK', color: '#b45309' },
+          { x: 560, y: 285, w: 105, h: 52, label: 'DESK', color: '#b45309' },
+          // Room 101 Desks
+          { x: 220, y: 620, w: 100, h: 54, label: 'DESK', color: '#b45309' },
+          { x: 240, y: 800, w: 100, h: 54, label: 'DESK', color: '#b45309' },
+          { x: 470, y: 820, w: 100, h: 54, label: 'DESK', color: '#b45309' },
+          // The Lounge Sofas & Coffee Table
+          { x: 1020, y: 660, w: 150, h: 56, label: 'SOFA', color: '#0369a1' },
+          { x: 1040, y: 750, w: 110, h: 48, label: 'TABLE', color: '#92400e' },
+          { x: 1020, y: 830, w: 150, h: 56, label: 'SOFA', color: '#0369a1' }
+        ],
+        vents: [
+          { x: 170, y: 165, pairIndex: 1, label: 'VENT A' },
+          { x: 1295, y: 895, pairIndex: 0, label: 'VENT A' }
+        ],
+        snackSpots: [
+          { x: 290, y: 265 },
+          { x: 690, y: 230 },
+          { x: 355, y: 715 },
+          { x: 1235, y: 770 },
+          { x: 785, y: 620 },
+          { x: 215, y: 455 }
+        ],
+        puddleSpots: [
+          { x: 790, y: 520, r: 34 },
+          { x: 960, y: 770, r: 36 }
+        ],
+        trapSpots: [
+          { x: 540, y: 465 },
+          { x: 800, y: 860 },
+          { x: 1250, y: 650 }
+        ],
+        patrolTemplates: [
+          {
+            name: 'Janitor Barnaby',
+            role: 'Janitor',
+            color: '#2563eb',
+            waypoints: [
+              { x: 320, y: 360 },
+              { x: 320, y: 475 },
+              { x: 580, y: 475 },
+              { x: 775, y: 560 },
+              { x: 580, y: 475 }
+            ]
+          },
+          {
+            name: 'Monitor Brenda',
+            role: 'Hall Monitor',
+            color: '#dc2626',
+            waypoints: [
+              { x: 1150, y: 715 },
+              { x: 820, y: 700 },
+              { x: 805, y: 880 },
+              { x: 820, y: 700 }
+            ]
+          },
+          {
+            name: 'Custodian Carl',
+            role: 'Custodian',
+            color: '#059669',
+            minPeriod: 2,
+            waypoints: [
+              { x: 390, y: 740 },
+              { x: 640, y: 875 },
+              { x: 780, y: 875 },
+              { x: 780, y: 640 }
+            ]
+          }
+        ]
+      },
+
+      // --------------------------------------------------------------------------
+      // 2ND FLOOR: Rooms 201, 202, 203 (diagonal corner), 204 (chamfered corner),
+      // Restroom, and Middle-Right Double Doors Leading Directly to Stairs Down to 1F
+      // --------------------------------------------------------------------------
+      2: {
+        name: '2nd Floor',
+        shortName: '2F',
+        worldW: 2100,
+        worldH: 1800,
+        playerStart: { x: 775, y: 215 },
+        stairLink: {
+          x: 1850,
+          y: 760,
+          w: 150,
+          h: 170,
+          targetFloor: 1,
+          targetPos: { x: 1070, y: 515 },
+          label: 'STAIRS ▼ 1F'
+        },
+        exitVent: null,
+        rooms: [
+          { name: '202', x: 160, y: 140, w: 480, h: 700, color: '#e2e8f0' },
+          { name: '201', x: 640, y: 140, w: 600, h: 560, color: '#e2e8f0' },
+          { name: 'RESTROOM', x: 1240, y: 220, w: 380, h: 340, color: '#cbd5e1', isRestroom: true }
+        ],
+        roomPolygons: [
+          // Room 203 (bottom-left with 45-degree diagonal top-right corner)
+          {
+            name: '203',
+            labelPos: { x: 540, y: 1320 },
+            color: '#e2e8f0',
+            points: [
+              { x: 160, y: 840 },
+              { x: 640, y: 840 },
+              { x: 1080, y: 1180 },
+              { x: 1080, y: 1660 },
+              { x: 160, y: 1660 }
+            ]
+          },
+          // Room 204 (bottom-right with chamfered bottom-right corner)
+          {
+            name: '204',
+            labelPos: { x: 1630, y: 1320 },
+            color: '#e2e8f0',
+            points: [
+              { x: 1340, y: 960 },
+              { x: 1920, y: 960 },
+              { x: 1920, y: 1540 },
+              { x: 1800, y: 1660 },
+              { x: 1340, y: 1660 }
+            ]
+          }
+        ],
+        corridorPolygons: [
+          // Central & East Corridor leading straight to the 2F->1F Stair Doors
+          [
+            { x: 640, y: 700 },
+            { x: 1240, y: 700 },
+            { x: 1240, y: 560 },
+            { x: 1940, y: 560 },
+            { x: 1940, y: 960 },
+            { x: 1340, y: 960 },
+            { x: 1340, y: 1660 },
+            { x: 1080, y: 1660 },
+            { x: 1080, y: 1180 },
+            { x: 640, y: 840 }
+          ]
+        ],
+        wallSegments: [
+          // Room 202 Perimeter (doorway on right wall y=710..810)
+          { x1: 160, y1: 140, x2: 640, y2: 140 },
+          { x1: 160, y1: 140, x2: 160, y2: 840 },
+          { x1: 160, y1: 840, x2: 640, y2: 840 },
+          { x1: 640, y1: 140, x2: 640, y2: 710 },
+          { x1: 640, y1: 810, x2: 640, y2: 840 },
+
+          // Room 201 Perimeter (doorway on bottom wall x=960..1060)
+          { x1: 640, y1: 140, x2: 1240, y2: 140 },
+          { x1: 1240, y1: 140, x2: 1240, y2: 700 },
+          { x1: 640, y1: 700, x2: 960, y2: 700 },
+          { x1: 1060, y1: 700, x2: 1240, y2: 700 },
+
+          // Restroom Perimeter (doorway on bottom wall x=1360..1460)
+          { x1: 1240, y1: 220, x2: 1620, y2: 220 },
+          { x1: 1620, y1: 220, x2: 1620, y2: 560 },
+          { x1: 1240, y1: 560, x2: 1360, y2: 560 },
+          { x1: 1460, y1: 560, x2: 1620, y2: 560 },
+
+          // East Corridor & Stair Landing Walls
+          { x1: 1620, y1: 560, x2: 1940, y2: 560 },
+          { x1: 1940, y1: 560, x2: 1940, y2: 960 },
+          { x1: 1340, y1: 960, x2: 1940, y2: 960 },
+
+          // Room 203 Perimeter (doorway on right wall y=1240..1340)
+          { x1: 160, y1: 840, x2: 160, y2: 1660 },
+          { x1: 160, y1: 1660, x2: 1080, y2: 1660 },
+          { x1: 640, y1: 840, x2: 1080, y2: 1180 },
+          { x1: 1080, y1: 1180, x2: 1080, y2: 1240 },
+          { x1: 1080, y1: 1340, x2: 1080, y2: 1660 },
+
+          // South Hallway Bottom Wall
+          { x1: 1080, y1: 1660, x2: 1340, y2: 1660 },
+
+          // Room 204 Perimeter (doorway on left wall y=1030..1130)
+          { x1: 1340, y1: 960, x2: 1340, y2: 1030 },
+          { x1: 1340, y1: 1130, x2: 1340, y2: 1660 },
+          { x1: 1340, y1: 1660, x2: 1800, y2: 1660 },
+          { x1: 1800, y1: 1660, x2: 1920, y2: 1540 },
+          { x1: 1920, y1: 960, x2: 1920, y2: 1540 }
+        ],
+        pillars: [
+          { x: 160, y: 260, w: 34, h: 64 },
+          { x: 606, y: 260, w: 34, h: 64 },
+          { x: 1226, y: 220, w: 26, h: 340 },
+          { x: 160, y: 1440, w: 34, h: 220 },
+          { x: 600, y: 1626, w: 46, h: 34 },
+          { x: 1540, y: 1626, w: 46, h: 34 },
+          { x: 1740, y: 960, w: 46, h: 34 },
+          { x: 1835, y: 1560, w: 38, h: 38 }
+        ],
+        doorArcs: [
+          { x: 640, y: 710, r: 85, start: 0, end: Math.PI * 0.5 },
+          { x: 960, y: 700, r: 85, start: 0, end: Math.PI * 0.5 },
+          { x: 1360, y: 560, r: 85, start: 0, end: Math.PI * 0.5 },
+          { x: 1080, y: 1240, r: 85, start: 0, end: Math.PI * 0.5 },
+          { x: 1340, y: 1030, r: 85, start: 0, end: Math.PI * 0.5 },
+          { x: 1940, y: 660, r: 90, start: Math.PI * 0.5, end: Math.PI },
+          { x: 1940, y: 860, r: 90, start: Math.PI, end: Math.PI * 1.5 }
+        ],
+        hideables: [
+          // Room 202 Desks
+          { x: 250, y: 220, w: 120, h: 60, label: 'DESK', color: '#b45309' },
+          { x: 250, y: 620, w: 120, h: 60, label: 'DESK', color: '#b45309' },
+          // Room 201 Desks
+          { x: 980, y: 210, w: 130, h: 60, label: 'DESK', color: '#b45309' },
+          { x: 730, y: 490, w: 130, h: 60, label: 'DESK', color: '#b45309' },
+          // Room 203 Desks
+          { x: 260, y: 960, w: 130, h: 60, label: 'DESK', color: '#b45309' },
+          { x: 260, y: 1460, w: 130, h: 60, label: 'DESK', color: '#b45309' },
+          { x: 740, y: 1460, w: 130, h: 60, label: 'DESK', color: '#b45309' },
+          // Room 204 Desks
+          { x: 1460, y: 1060, w: 130, h: 60, label: 'DESK', color: '#b45309' },
+          { x: 1460, y: 1480, w: 130, h: 60, label: 'DESK', color: '#b45309' }
+        ],
+        vents: [
+          { x: 225, y: 765, pairIndex: 1, label: 'VENT 1' },
+          { x: 1840, y: 1040, pairIndex: 0, label: 'VENT 1' },
+          { x: 1165, y: 210, pairIndex: 3, label: 'VENT 2' },
+          { x: 235, y: 1220, pairIndex: 2, label: 'VENT 2' }
+        ],
+        snackSpots: [
+          { x: 420, y: 540 },
+          { x: 960, y: 440 },
+          { x: 540, y: 1180 },
+          { x: 1640, y: 1180 },
+          { x: 1210, y: 1520 },
+          { x: 1520, y: 760 }
+        ],
+        puddleSpots: [
+          { x: 880, y: 770, r: 40 },
+          { x: 1210, y: 1180, r: 42 },
+          { x: 1660, y: 760, r: 38 }
+        ],
+        trapSpots: [
+          { x: 740, y: 770 },
+          { x: 1210, y: 920 },
+          { x: 1210, y: 1360 },
+          { x: 1720, y: 1380 }
+        ],
+        patrolTemplates: [
+          {
+            name: 'Janitor Jenkins',
+            role: 'Janitor',
+            color: '#2563eb',
+            waypoints: [
+              { x: 780, y: 770 },
+              { x: 1460, y: 760 },
+              { x: 1650, y: 760 },
+              { x: 1210, y: 770 }
+            ]
+          },
+          {
+            name: 'Monitor Patricia',
+            role: 'Hall Monitor',
+            color: '#dc2626',
+            waypoints: [
+              { x: 460, y: 1280 },
+              { x: 960, y: 1290 },
+              { x: 1210, y: 1290 },
+              { x: 1210, y: 1560 },
+              { x: 1210, y: 1290 },
+              { x: 960, y: 1290 }
+            ]
+          },
+          {
+            name: 'Vice Principal Vance',
+            role: 'Staff',
+            color: '#7c3aed',
+            waypoints: [
+              { x: 1620, y: 1320 },
+              { x: 1420, y: 1080 },
+              { x: 1210, y: 1080 },
+              { x: 1210, y: 820 },
+              { x: 1210, y: 1080 },
+              { x: 1420, y: 1080 }
+            ]
+          },
+          {
+            name: 'Custodian Clara',
+            role: 'Custodian',
+            color: '#059669',
+            minPeriod: 2,
+            waypoints: [
+              { x: 400, y: 420 },
+              { x: 400, y: 760 },
+              { x: 760, y: 760 },
+              { x: 400, y: 760 }
+            ]
+          }
+        ]
+      }
+    };
+
+    const SNACK_TYPES = [
+      { emoji: '🧀', name: 'Cheddar Wedge', points: 100 },
+      { emoji: '🍕', name: 'Pizza Crust', points: 150 },
+      { emoji: '🍪', name: 'Choc Chip Cookie', points: 120 },
+      { emoji: '🍎', name: 'Apple Core', points: 110 },
+      { emoji: '🥨', name: 'Lunch Pretzel', points: 130 }
+    ];
+
+    // ============================================================================
+    // 5. GAME STATE & FLOOR RUNTIME STORAGE
+    // ============================================================================
+    let startingFloor = 1;
+    let activeFloor = 1;
+    let gameState = 'TITLE'; // 'TITLE' | 'PLAYING' | 'LEVEL_CLEAR' | 'GAME_OVER'
+    let period = 1;
+    let score = 0;
+    let lives = 3;
+
+    const floorStates = { 1: null, 2: null };
+    const floorCaches = { 1: null, 2: null };
+    const FLOOR_TILE_SIZE = 1024;
+
+    const player = {
+      x: 1020,
+      y: 345,
+      r: 14,
+      angle: 0,
+      baseSpeed: 235,
+      dashSpeed: 425,
+      stamina: 100,
+      maxStamina: 100,
+      isDashing: false,
+      isHidden: false,
+      invulnTimer: 0,
+      ventCooldown: 0,
+      stairCooldown: 0,
+      animTime: 0
+    };
+
+    const camera = { x: 0, y: 0 };
+
+    // ============================================================================
+    // 6. GPU-SAFE 1024x1024 TILED FLOOR CACHE (60 FPS ON BOTH FLOORS)
+    // ============================================================================
+    function createTiledLayer(worldW, worldH, drawFn) {
+      const cols = Math.ceil(worldW / FLOOR_TILE_SIZE);
+      const rows = Math.ceil(worldH / FLOOR_TILE_SIZE);
+      const tiles = [];
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const tx = c * FLOOR_TILE_SIZE;
+          const ty = r * FLOOR_TILE_SIZE;
+          const tw = Math.min(FLOOR_TILE_SIZE, worldW - tx);
+          const th = Math.min(FLOOR_TILE_SIZE, worldH - ty);
+
+          const tileCanvas = document.createElement('canvas');
+          tileCanvas.width = tw;
+          tileCanvas.height = th;
+          const tCtx = tileCanvas.getContext('2d');
+          tCtx.translate(-tx, -ty);
+          drawFn(tCtx);
+
+          tiles.push({ canvas: tileCanvas, x: tx, y: ty, w: tw, h: th });
+        }
+      }
+      return tiles;
+    }
+
+    function blitFloorLayer(tiles, camX, camY, viewW, viewH) {
+      if (!tiles) return;
+      for (const tile of tiles) {
+        if (
+          tile.x + tile.w < camX ||
+          tile.x > camX + viewW ||
+          tile.y + tile.h < camY ||
+          tile.y > camY + viewH
+        ) {
+          continue;
+        }
+        ctx.drawImage(tile.canvas, tile.x, tile.y);
+      }
+    }
+
+    function tracePolygon(targetCtx, pts) {
+      targetCtx.beginPath();
+      targetCtx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        targetCtx.lineTo(pts[i].x, pts[i].y);
+      }
+      targetCtx.closePath();
+    }
+
+    function drawFloor1ArchitecturalDetails(targetCtx) {
+      // Hatched architectural exterior terraces around top/right of Floor 1
+      targetCtx.save();
+      targetCtx.fillStyle = '#334155';
+      targetCtx.beginPath();
+      targetCtx.moveTo(75, 75);
+      targetCtx.lineTo(860, 75);
+      targetCtx.lineTo(1405, 395);
+      targetCtx.lineTo(1405, 995);
+      targetCtx.lineTo(115, 995);
+      targetCtx.lineTo(115, 930);
+      targetCtx.lineTo(75, 930);
+      targetCtx.closePath();
+      targetCtx.fill();
+
+      // Subtle architectural hatch dots on upper terrace
+      targetCtx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+      for (let hx = 95; hx < 1380; hx += 18) {
+        for (let hy = 90; hy < 420; hy += 18) {
+          if (hy < 120 || (hx > 820 && hy < 250) || (hx > 1090 && hy < 440)) {
+            targetCtx.beginPath();
+            targetCtx.arc(hx, hy, 1.5, 0, Math.PI * 2);
+            targetCtx.fill();
+          }
+        }
+      }
+
+      // Left & Right Window Mullions
+      targetCtx.strokeStyle = '#64748b';
+      targetCtx.lineWidth = 2;
+      targetCtx.strokeRect(86, 120, 18, 780);
+
+      targetCtx.strokeRect(1342, 680, 16, 265);
+      for (let wy = 695; wy < 940; wy += 16) {
+        targetCtx.beginPath();
+        targetCtx.moveTo(1342, wy);
+        targetCtx.lineTo(1358, wy);
+        targetCtx.stroke();
+      }
+      targetCtx.restore();
+    }
+
+    function drawRestroomFixtures(targetCtx, room) {
+      targetCtx.save();
+      // Ceramic tile grid
+      targetCtx.strokeStyle = 'rgba(100, 116, 139, 0.25)';
+      targetCtx.lineWidth = 1;
+      for (let gx = room.x; gx <= room.x + room.w; gx += 20) {
+        targetCtx.beginPath();
+        targetCtx.moveTo(gx, room.y);
+        targetCtx.lineTo(gx, room.y + room.h);
+        targetCtx.stroke();
+      }
+      for (let gy = room.y; gy <= room.y + room.h; gy += 20) {
+        targetCtx.beginPath();
+        targetCtx.moveTo(room.x, gy);
+        targetCtx.lineTo(room.x + room.w, gy);
+        targetCtx.stroke();
+      }
+
+      // Sinks along top-left
+      targetCtx.fillStyle = '#f8fafc';
+      targetCtx.strokeStyle = '#475569';
+      targetCtx.lineWidth = 1.5;
+      for (let i = 0; i < 3; i++) {
+        const sx = room.x + 16 + i * 32;
+        const sy = room.y + 10;
+        targetCtx.beginPath();
+        targetCtx.roundRect(sx, sy, 24, 20, 5);
+        targetCtx.fill();
+        targetCtx.stroke();
+      }
+
+      // Toilet stalls along top-right
+      for (let i = 0; i < 3; i++) {
+        const tx = room.x + 125 + i * 44;
+        const ty = room.y + 8;
+        targetCtx.strokeStyle = '#64748b';
+        targetCtx.strokeRect(tx, ty, 42, 52);
+        targetCtx.fillStyle = '#ffffff';
+        targetCtx.beginPath();
+        targetCtx.ellipse(tx + 21, ty + 24, 9, 13, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.stroke();
+      }
+      targetCtx.restore();
+    }
+
+    function drawFloor2SignageAndEmblems(targetCtx) {
+      // Centerpiece Room Number Plaques (201, 202, 203, 204)
+      const plaques = [
+        { text: '202', x: 400, y: 460 },
+        { text: '201', x: 940, y: 360 },
+        { text: '203', x: 540, y: 1260 },
+        { text: '204', x: 1630, y: 1280 }
+      ];
+      targetCtx.save();
+      for (const p of plaques) {
+        targetCtx.fillStyle = '#f8fafc';
+        targetCtx.strokeStyle = '#334155';
+        targetCtx.lineWidth = 2.5;
+        targetCtx.beginPath();
+        targetCtx.roundRect(p.x - 56, p.y - 22, 112, 44, 6);
+        targetCtx.fill();
+        targetCtx.stroke();
+
+        targetCtx.fillStyle = '#1e293b';
+        targetCtx.font = '800 22px Nunito, sans-serif';
+        targetCtx.textAlign = 'center';
+        targetCtx.textBaseline = 'middle';
+        targetCtx.fillText(p.text, p.x, p.y);
+      }
+
+      // Restroom Blue Male/Female Emblem
+      const rx = 1430;
+      const ry = 390;
+      targetCtx.fillStyle = '#1d4ed8';
+      targetCtx.strokeStyle = '#1e3a8a';
+      targetCtx.lineWidth = 2;
+      targetCtx.beginPath();
+      targetCtx.roundRect(rx - 28, ry - 26, 56, 52, 8);
+      targetCtx.fill();
+      targetCtx.stroke();
+
+      targetCtx.fillStyle = '#ffffff';
+      targetCtx.beginPath();
+      targetCtx.arc(rx - 10, ry - 11, 4.5, 0, Math.PI * 2);
+      targetCtx.arc(rx + 10, ry - 11, 4.5, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.fillRect(rx - 15, ry - 4, 10, 18);
+      targetCtx.fillRect(rx + 5, ry - 4, 10, 18);
+
+      // 2nd Floor Middle-Right Double Doors Leading Directly to Stairs Down to 1st Floor
+      targetCtx.strokeStyle = '#334155';
+      targetCtx.lineWidth = 3;
+      targetCtx.fillStyle = '#e2e8f0';
+      targetCtx.fillRect(1940, 660, 18, 200);
+      targetCtx.strokeRect(1940, 660, 18, 200);
+      targetCtx.restore();
+    }
+
+    function getFloorCache(floorNum) {
+      if (floorCaches[floorNum]) return floorCaches[floorNum];
+      const bp = FLOORS[floorNum];
+
+      const baseTiles = createTiledLayer(bp.worldW, bp.worldH, (tCtx) => {
+        tCtx.fillStyle = '#0f172a';
+        tCtx.fillRect(0, 0, bp.worldW, bp.worldH);
+
+        if (floorNum === 1) {
+          drawFloor1ArchitecturalDetails(tCtx);
+        }
+
+        // Corridor floor polygons
+        for (const poly of bp.corridorPolygons) {
+          tCtx.save();
+          tracePolygon(tCtx, poly);
+          tCtx.fillStyle = '#f1f5f9';
+          tCtx.fill();
+          tCtx.clip();
+
+          tCtx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+          tCtx.lineWidth = 1;
+          for (let gx = 0; gx <= bp.worldW; gx += 48) {
+            tCtx.beginPath();
+            tCtx.moveTo(gx, 0);
+            tCtx.lineTo(gx, bp.worldH);
+            tCtx.stroke();
+          }
+          for (let gy = 0; gy <= bp.worldH; gy += 48) {
+            tCtx.beginPath();
+            tCtx.moveTo(0, gy);
+            tCtx.lineTo(bp.worldW, gy);
+            tCtx.stroke();
+          }
+          tCtx.restore();
+        }
+
+        // Rectangular rooms
+        for (const room of bp.rooms) {
+          tCtx.save();
+          tCtx.fillStyle = room.color;
+          tCtx.fillRect(room.x, room.y, room.w, room.h);
+
+          if (room.isRestroom) {
+            drawRestroomFixtures(tCtx, room);
+          } else if (room.isStairs) {
+            // Staircase treads
+            tCtx.fillStyle = '#cbd5e1';
+            tCtx.fillRect(room.x, room.y, room.w, room.h);
+            tCtx.strokeStyle = '#64748b';
+            tCtx.lineWidth = 2;
+            for (let sx = room.x + 80; sx <= room.x + 310; sx += 18) {
+              tCtx.beginPath();
+              tCtx.moveTo(sx, room.y + 18);
+              tCtx.lineTo(sx, room.y + room.h - 18);
+              tCtx.stroke();
+            }
+            // Center handrail
+            tCtx.strokeStyle = '#334155';
+            tCtx.lineWidth = 4;
+            tCtx.beginPath();
+            tCtx.moveTo(room.x + 70, room.y + room.h / 2);
+            tCtx.lineTo(room.x + 320, room.y + room.h / 2);
+            tCtx.stroke();
+          } else {
+            // Classroom / Lounge subtle wood or tile lines
+            tCtx.strokeStyle = 'rgba(100, 116, 139, 0.16)';
+            tCtx.lineWidth = 1;
+            for (let gy = room.y + 24; gy < room.y + room.h; gy += 28) {
+              tCtx.beginPath();
+              tCtx.moveTo(room.x, gy);
+              tCtx.lineTo(room.x + room.w, gy);
+              tCtx.stroke();
+            }
+          }
+
+          if (floorNum === 1 && !room.isStairs) {
+            tCtx.fillStyle = 'rgba(30, 41, 59, 0.32)';
+            tCtx.font = '800 22px Fredoka, sans-serif';
+            tCtx.textAlign = 'center';
+            tCtx.textBaseline = 'middle';
+            tCtx.fillText(room.name, room.x + room.w / 2, room.y + room.h / 2);
+          }
+          tCtx.restore();
+        }
+
+        // Polygonal rooms
+        for (const polyRoom of bp.roomPolygons) {
+          tCtx.save();
+          tracePolygon(tCtx, polyRoom.points);
+          tCtx.fillStyle = polyRoom.color;
+          tCtx.fill();
+          tCtx.clip();
+
+          tCtx.strokeStyle = 'rgba(100, 116, 139, 0.16)';
+          tCtx.lineWidth = 1;
+          for (let gy = 0; gy <= bp.worldH; gy += 28) {
+            tCtx.beginPath();
+            tCtx.moveTo(0, gy);
+            tCtx.lineTo(bp.worldW, gy);
+            tCtx.stroke();
+          }
+          tCtx.restore();
+
+          if (floorNum === 1 && polyRoom.labelPos) {
+            tCtx.fillStyle = 'rgba(30, 41, 59, 0.32)';
+            tCtx.font = '800 22px Fredoka, sans-serif';
+            tCtx.textAlign = 'center';
+            tCtx.textBaseline = 'middle';
+            tCtx.fillText(polyRoom.name, polyRoom.labelPos.x, polyRoom.labelPos.y);
+          }
+        }
+
+        if (floorNum === 2) {
+          drawFloor2SignageAndEmblems(tCtx);
+        }
+      });
+
+      const wallTiles = createTiledLayer(bp.worldW, bp.worldH, (tCtx) => {
+        // Door swing arcs
+        tCtx.save();
+        tCtx.strokeStyle = 'rgba(100, 116, 139, 0.55)';
+        tCtx.lineWidth = 2;
+        tCtx.setLineDash([5, 5]);
+        for (const arc of bp.doorArcs) {
+          tCtx.beginPath();
+          tCtx.moveTo(arc.x, arc.y);
+          tCtx.arc(arc.x, arc.y, arc.r, arc.start, arc.end);
+          tCtx.closePath();
+          tCtx.stroke();
+        }
+        tCtx.restore();
+
+        // Walls
+        tCtx.save();
+        tCtx.strokeStyle = '#1e293b';
+        tCtx.lineWidth = 10;
+        tCtx.lineCap = 'round';
+        for (const seg of bp.wallSegments) {
+          tCtx.beginPath();
+          tCtx.moveTo(seg.x1, seg.y1);
+          tCtx.lineTo(seg.x2, seg.y2);
+          tCtx.stroke();
+        }
+
+        // Inner highlight on walls
+        tCtx.strokeStyle = '#475569';
+        tCtx.lineWidth = 3;
+        for (const seg of bp.wallSegments) {
+          tCtx.beginPath();
+          tCtx.moveTo(seg.x1, seg.y1);
+          tCtx.lineTo(seg.x2, seg.y2);
+          tCtx.stroke();
+        }
+
+        // Solid structural pillars
+        tCtx.fillStyle = '#0f172a';
+        for (const p of bp.pillars) {
+          tCtx.fillRect(p.x, p.y, p.w, p.h);
+        }
+        tCtx.restore();
+      });
+
+      floorCaches[floorNum] = { base: baseTiles, walls: wallTiles };
+      return floorCaches[floorNum];
+    }
+
+    // ============================================================================
+    // 7. LEVEL INITIALIZATION & MULTI-FLOOR STATE MANAGEMENT
+    // ============================================================================
+    let toastTimeout = null;
+    function showToast(msg, duration = 2800) {
+      const banner = document.getElementById('toast-banner');
+      banner.textContent = msg;
+      banner.style.opacity = '1';
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.style.opacity = '0';
+      }, duration);
+    }
+
+    function createFloorState(floorNum, lvl) {
+      const bp = FLOORS[floorNum];
+      const snacks = bp.snackSpots.map((pt, idx) => {
+        const type = SNACK_TYPES[(idx + lvl + floorNum) % SNACK_TYPES.length];
+        return {
+          x: pt.x,
+          y: pt.y,
+          collected: false,
+          bobOffset: idx * 1.1,
+          ...type
+        };
+      });
+
+      const puddles = bp.puddleSpots.map(p => ({ ...p }));
+      const traps = lvl >= 2 ? bp.trapSpots.map(t => ({ ...t, triggered: false })) : [];
+
+      const speedMult = 1 + (lvl - 1) * 0.12;
+      const staff = bp.patrolTemplates
+        .filter(t => !t.minPeriod || lvl >= t.minPeriod)
+        .map((t, idx) => ({
+          name: t.name,
+          role: t.role,
+          color: t.color,
+          waypoints: t.waypoints.map(w => ({ ...w })),
+          wpIndex: 0,
+          x: t.waypoints[0].x,
+          y: t.waypoints[0].y,
+          r: 17,
+          angle: 0,
+          patrolSpeed: 105 * speedMult,
+          chaseSpeed: 182 * speedMult,
+          visionRange: 235 + (lvl - 1) * 18,
+          visionAngle: Math.PI * 0.36,
+          state: 'PATROL', // 'PATROL' | 'CHASE' | 'SEARCH'
+          alertTimer: 0,
+          lastKnownX: 0,
+          lastKnownY: 0,
+          animTime: idx * 0.7
+        }));
+
+      return { snacks, puddles, traps, staff };
+    }
+
+    function getTotalSnackCounts() {
+      let total = 0;
+      let collected = 0;
+      let rem1 = 0;
+      let rem2 = 0;
+
+      for (const f of [1, 2]) {
+        const st = floorStates[f];
+        if (!st) continue;
+        for (const s of st.snacks) {
+          total++;
+          if (s.collected) {
+            collected++;
+          } else if (f === 1) {
+            rem1++;
+          } else {
+            rem2++;
+          }
+        }
+      }
+      return { total, collected, rem1, rem2, allCollected: total > 0 && collected === total };
+    }
+
+    function updateHUD() {
+      const counts = getTotalSnackCounts();
+      document.getElementById('hud-period').textContent = `${activeFloor === 1 ? '1ST FLOOR' : '2ND FLOOR'} • PERIOD ${period}`;
+      document.getElementById('hud-hearts').textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, 3 - lives));
+      document.getElementById('hud-snacks').textContent = `Snacks: ${counts.collected}/${counts.total} (1F:${counts.rem1} • 2F:${counts.rem2})`;
+      document.getElementById('hud-score').textContent = `Score: ${score}`;
+
+      const staminaPct = Math.max(0, Math.min(100, (player.stamina / player.maxStamina) * 100));
+      document.getElementById('hud-stamina-bar').style.width = `${staminaPct}%`;
+
+      const badge = document.getElementById('hud-stealth-badge');
+      const curState = floorStates[activeFloor];
+      const anyChasing = curState && curState.staff.some(s => s.state === 'CHASE');
+
+      if (player.isHidden) {
+        badge.textContent = 'HIDDEN';
+        badge.className = 'rounded-full bg-emerald-950/90 px-2.5 py-0.5 text-xs font-extrabold tracking-wide text-emerald-300 border border-emerald-500/60';
+      } else if (anyChasing) {
+        badge.textContent = 'SPOTTED!';
+        badge.className = 'rounded-full bg-rose-950/90 px-2.5 py-0.5 text-xs font-extrabold tracking-wide text-rose-300 border border-rose-500/60';
+      } else if (player.isDashing) {
+        badge.textContent = 'DASHING';
+        badge.className = 'rounded-full bg-sky-950/90 px-2.5 py-0.5 text-xs font-extrabold tracking-wide text-sky-300 border border-sky-500/60';
+      } else {
+        badge.textContent = 'SNEAKING';
+        badge.className = 'rounded-full bg-slate-800 px-2.5 py-0.5 text-xs font-extrabold tracking-wide text-slate-300 border border-slate-700';
+      }
+    }
+
+    function initLevel(lvl) {
+      period = lvl;
+      activeFloor = startingFloor;
+      floorStates[1] = createFloorState(1, lvl);
+      floorStates[2] = createFloorState(2, lvl);
+
+      const startPos = FLOORS[activeFloor].playerStart;
+      player.x = startPos.x;
+      player.y = startPos.y;
+      player.angle = activeFloor === 1 ? Math.PI : 0;
+      player.stamina = player.maxStamina;
+      player.isDashing = false;
+      player.isHidden = false;
+      player.invulnTimer = 1.2;
+      player.ventCooldown = 0;
+      player.stairCooldown = 0.8;
+
+      updateHUD();
+    }
+
+    function switchToFloor(targetFloor, spawnPos) {
+      activeFloor = targetFloor;
+      player.x = spawnPos.x;
+      player.y = spawnPos.y;
+      player.stairCooldown = 1.1;
+      player.invulnTimer = Math.max(player.invulnTimer, 0.8);
+      sfx.stairs();
+      showToast(`Took the stairs to ${FLOORS[targetFloor].name}!`, 2000);
+      updateHUD();
+    }
+
+    // ============================================================================
+    // 8. COLLISION, GEOMETRY & LINE OF SIGHT
+    // ============================================================================
+    function distSq(x1, y1, x2, y2) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      return dx * dx + dy * dy;
+    }
+
+    function resolveCircleSegment(entity, x1, y1, x2, y2) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const lenSq = dx * dx + dy * dy;
+      let t = 0;
+      if (lenSq > 0) {
+        t = ((entity.x - x1) * dx + (entity.y - y1) * dy) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+      }
+      const closestX = x1 + t * dx;
+      const closestY = y1 + t * dy;
+      const distX = entity.x - closestX;
+      const distY = entity.y - closestY;
+      const dSq = distX * distX + distY * distY;
+      const minDist = entity.r + 5;
+
+      if (dSq < minDist * minDist) {
+        const d = Math.sqrt(dSq) || 0.001;
+        const overlap = minDist - d;
+        entity.x += (distX / d) * overlap;
+        entity.y += (distY / d) * overlap;
+      }
+    }
+
+    function resolveCircleRect(entity, rx, ry, rw, rh) {
+      const closestX = Math.max(rx, Math.min(entity.x, rx + rw));
+      const closestY = Math.max(ry, Math.min(entity.y, ry + rh));
+      const dx = entity.x - closestX;
+      const dy = entity.y - closestY;
+      const dSq = dx * dx + dy * dy;
+
+      if (dSq < entity.r * entity.r) {
+        const d = Math.sqrt(dSq) || 0.001;
+        const overlap = entity.r - d;
+        entity.x += (dx / d) * overlap;
+        entity.y += (dy / d) * overlap;
+      }
+    }
+
+    function resolveWallCollisions(entity, bp) {
+      for (const seg of bp.wallSegments) {
+        resolveCircleSegment(entity, seg.x1, seg.y1, seg.x2, seg.y2);
+      }
+      for (const p of bp.pillars) {
+        resolveCircleRect(entity, p.x, p.y, p.w, p.h);
+      }
+      entity.x = Math.max(entity.r + 20, Math.min(bp.worldW - entity.r - 20, entity.x));
+      entity.y = Math.max(entity.r + 20, Math.min(bp.worldH - entity.r - 20, entity.y));
+    }
+
+    function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+      const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) =>
+        (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
+      return (
+        ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy) &&
+        ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy)
+      );
+    }
+
+    function hasLineOfSight(x1, y1, x2, y2, bp) {
+      for (const seg of bp.wallSegments) {
+        if (segmentsIntersect(x1, y1, x2, y2, seg.x1, seg.y1, seg.x2, seg.y2)) {
+          return false;
+        }
+      }
+      for (const p of bp.pillars) {
+        const xMin = p.x;
+        const xMax = p.x + p.w;
+        const yMin = p.y;
+        const yMax = p.y + p.h;
+        if (
+          segmentsIntersect(x1, y1, x2, y2, xMin, yMin, xMax, yMin) ||
+          segmentsIntersect(x1, y1, x2, y2, xMax, yMin, xMax, yMax) ||
+          segmentsIntersect(x1, y1, x2, y2, xMax, yMax, xMin, yMax) ||
+          segmentsIntersect(x1, y1, x2, y2, xMin, yMax, xMin, yMin)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function normalizeAngle(a) {
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      return a;
+    }
+
+    // ============================================================================
+    // 9. INPUT HANDLING (KEYBOARD + MOBILE / CHROMEBOOK TOUCH JOYSTICK)
+    // ============================================================================
+    const keys = {};
+    let touchDashActive = false;
+    const joyVector = { x: 0, y: 0 };
+
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        if (gameState === 'PLAYING') e.preventDefault();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    const touchControlsEl = document.getElementById('touch-controls');
+    const joystickZone = document.getElementById('joystick-zone');
+    const joystickKnob = document.getElementById('joystick-knob');
+    const btnTouchDash = document.getElementById('btn-touch-dash');
+    let joyTouchId = null;
+
+    function isTouchCapable() {
+      return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    }
+
+    function updateTouchControlsVisibility() {
+      if (gameState === 'PLAYING' && isTouchCapable()) {
+        touchControlsEl.classList.remove('hidden');
+      } else {
+        touchControlsEl.classList.add('hidden');
+      }
+    }
+
+    function updateJoystickFromTouch(touch) {
+      const rect = joystickZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxDist = rect.width * 0.36;
+      let dx = touch.clientX - cx;
+      let dy = touch.clientY - cy;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > maxDist) {
+        dx = (dx / dist) * maxDist;
+        dy = (dy / dist) * maxDist;
+      }
+
+      joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      if (dist > 6) {
+        joyVector.x = dx / maxDist;
+        joyVector.y = dy / maxDist;
+      } else {
+        joyVector.x = 0;
+        joyVector.y = 0;
+      }
+    }
+
+    function resetJoystick() {
+      joyTouchId = null;
+      joyVector.x = 0;
+      joyVector.y = 0;
+      joystickKnob.style.transform = 'translate(0px, 0px)';
+    }
+
+    joystickZone.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      if (joyTouchId === null && e.changedTouches.length > 0) {
+        const t = e.changedTouches[0];
+        joyTouchId = t.identifier;
+        updateJoystickFromTouch(t);
+      }
+    }, { passive: false });
+
+    joystickZone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          updateJoystickFromTouch(t);
+        }
+      }
+    }, { passive: false });
+
+    const endJoyTouch = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          resetJoystick();
+        }
+      }
+    };
+    joystickZone.addEventListener('touchend', endJoyTouch);
+    joystickZone.addEventListener('touchcancel', endJoyTouch);
+
+    btnTouchDash.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      touchDashActive = true;
+    }, { passive: false });
+
+    btnTouchDash.addEventListener('touchend', () => {
+      touchDashActive = false;
+    });
+    btnTouchDash.addEventListener('touchcancel', () => {
+      touchDashActive = false;
+    });
+
+    // ============================================================================
+    // 10. SIMULATION & GAMEPLAY UPDATE LOOP
+    // ============================================================================
+    function handlePlayerCaught(staffName) {
+      if (player.invulnTimer > 0) return;
+      lives--;
+      sfx.hurt();
+      player.invulnTimer = 2.0;
+      updateHUD();
+
+      if (lives <= 0) {
+        gameState = 'GAME_OVER';
+        updateTouchControlsVisibility();
+        document.getElementById('hud-top').classList.add('hidden');
+        document.getElementById('hud-bottom').classList.add('hidden');
+        document.getElementById('gameover-reason').textContent = `${staffName} caught you on the ${FLOORS[activeFloor].name}!`;
+        document.getElementById('gameover-period').textContent = `Period ${period}`;
+        document.getElementById('gameover-score').textContent = score;
+        document.getElementById('screen-gameover').classList.remove('hidden');
+      } else {
+        const safePos = FLOORS[activeFloor].playerStart;
+        player.x = safePos.x;
+        player.y = safePos.y;
+        showToast(`${staffName} spotted you! -1 Heart (${lives} left)`, 2400);
+      }
+    }
+
+    function updateGame(dt) {
+      if (gameState !== 'PLAYING') return;
+
+      const bp = FLOORS[activeFloor];
+      const st = floorStates[activeFloor];
+      if (!bp || !st) return;
+
+      if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+      if (player.ventCooldown > 0) player.ventCooldown = Math.max(0, player.ventCooldown - dt);
+      if (player.stairCooldown > 0) player.stairCooldown = Math.max(0, player.stairCooldown - dt);
+
+      // Movement vector
+      let moveX = joyVector.x;
+      let moveY = joyVector.y;
+      if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+      if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+      const mag = Math.hypot(moveX, moveY);
+      if (mag > 1) {
+        moveX /= mag;
+        moveY /= mag;
+      }
+
+      // Dash & Stamina
+      const wantsDash = keys['Space'] || keys['ShiftLeft'] || keys['ShiftRight'] || touchDashActive;
+      if (wantsDash && mag > 0.1 && player.stamina > 8) {
+        if (!player.isDashing) sfx.dash();
+        player.isDashing = true;
+        player.stamina = Math.max(0, player.stamina - 44 * dt);
+      } else {
+        player.isDashing = false;
+        player.stamina = Math.min(player.maxStamina, player.stamina + 24 * dt);
+      }
+
+      // Check juice puddle slow-down
+      let inPuddle = false;
+      for (const pud of st.puddles) {
+        if (distSq(player.x, player.y, pud.x, pud.y) < (pud.r + player.r * 0.5) ** 2) {
+          inPuddle = true;
+          break;
+        }
+      }
+
+      const speed = (player.isDashing ? player.dashSpeed : player.baseSpeed) * (inPuddle ? 0.52 : 1);
+      if (mag > 0.05) {
+        player.x += moveX * speed * dt;
+        player.y += moveY * speed * dt;
+        const targetAngle = Math.atan2(moveY, moveX);
+        const diff = normalizeAngle(targetAngle - player.angle);
+        player.angle = normalizeAngle(player.angle + diff * Math.min(1, dt * 16));
+        player.animTime += dt * (player.isDashing ? 1.7 : 1.0);
+      } else {
+        player.animTime += dt * 0.25;
+      }
+
+      resolveWallCollisions(player, bp);
+
+      // Check if hidden under a desk/sofa/table
+      player.isHidden = false;
+      for (const h of bp.hideables) {
+        if (
+          player.x >= h.x + 6 &&
+          player.x <= h.x + h.w - 6 &&
+          player.y >= h.y + 6 &&
+          player.y <= h.y + h.h - 6
+        ) {
+          player.isHidden = true;
+          break;
+        }
+      }
+
+      // Collect snacks
+      for (const snack of st.snacks) {
+        if (!snack.collected && distSq(player.x, player.y, snack.x, snack.y) < (player.r + 18) ** 2) {
+          snack.collected = true;
+          score += snack.points;
+          sfx.snack();
+
+          const counts = getTotalSnackCounts();
+          if (counts.allCollected) {
+            showToast('All snacks collected! Escape out the 1st Floor Exit!', 4200);
+          } else if (activeFloor === 1 && counts.rem1 === 0) {
+            showToast('1st Floor cleared! Take the Stairs up to 2nd Floor!', 3200);
+          } else if (activeFloor === 2 && counts.rem2 === 0) {
+            showToast('2nd Floor cleared! Head down the Stairs to 1st Floor!', 3200);
+          } else {
+            showToast(`+${snack.points} ${snack.name}!`, 1300);
+          }
+        }
+      }
+
+      // Mousetraps (Period 2+)
+      for (const trap of st.traps) {
+        if (!trap.triggered && distSq(player.x, player.y, trap.x, trap.y) < (player.r + 12) ** 2) {
+          trap.triggered = true;
+          handlePlayerCaught('A Snap Mousetrap');
+          if (gameState !== 'PLAYING') return;
+        }
+      }
+
+      // Linked Air Vents
+      if (player.ventCooldown <= 0) {
+        for (const v of bp.vents) {
+          if (distSq(player.x, player.y, v.x, v.y) < (player.r + 16) ** 2) {
+            const dest = bp.vents[v.pairIndex];
+            if (dest) {
+              player.x = dest.x;
+              player.y = dest.y;
+              player.ventCooldown = 1.6;
+              sfx.vent();
+              showToast(`Zipped through ${v.label}!`, 1400);
+              break;
+            }
+          }
+        }
+      }
+
+      // Stairwell Between 1st Floor & 2nd Floor
+      if (player.stairCooldown <= 0 && bp.stairLink) {
+        const sl = bp.stairLink;
+        if (
+          Math.abs(player.x - sl.x) < sl.w * 0.5 &&
+          Math.abs(player.y - sl.y) < sl.h * 0.5
+        ) {
+          switchToFloor(sl.targetFloor, sl.targetPos);
+          return;
+        }
+      }
+
+      // 1st Floor Exit Door (once all snacks on both floors are collected)
+      const counts = getTotalSnackCounts();
+      if (counts.allCollected && bp.exitVent) {
+        if (distSq(player.x, player.y, bp.exitVent.x, bp.exitVent.y) < (player.r + bp.exitVent.r) ** 2) {
+          const bonus = 400 + period * 150;
+          score += bonus;
+          sfx.win();
+          gameState = 'LEVEL_CLEAR';
+          updateTouchControlsVisibility();
+          document.getElementById('hud-top').classList.add('hidden');
+          document.getElementById('hud-bottom').classList.add('hidden');
+          document.getElementById('level-clear-title').textContent = `Period ${period} Cleared!`;
+          document.getElementById('level-bonus-score').textContent = `+${bonus}`;
+          document.getElementById('level-total-score').textContent = score;
+          document.getElementById('btn-next-level').textContent = `START PERIOD ${period + 1}`;
+          document.getElementById('screen-level').classList.remove('hidden');
+          return;
+        }
+      }
+
+      // Update Patrolling Staff on the active floor
+      for (const s of st.staff) {
+        s.animTime += dt;
+        const dx = player.x - s.x;
+        const dy = player.y - s.y;
+        const distToPlayer = Math.hypot(dx, dy);
+        const angleToPlayer = Math.atan2(dy, dx);
+        const angleDiff = Math.abs(normalizeAngle(angleToPlayer - s.angle));
+
+        const canSeePlayer =
+          !player.isHidden &&
+          player.invulnTimer <= 0 &&
+          distToPlayer <= s.visionRange &&
+          angleDiff <= s.visionAngle * 0.5 &&
+          hasLineOfSight(s.x, s.y, player.x, player.y, bp);
+
+        if (canSeePlayer) {
+          if (s.state !== 'CHASE') {
+            sfx.alert();
+            showToast(`Spotted by ${s.name}! Hide under a desk!`, 1800);
+          }
+          s.state = 'CHASE';
+          s.alertTimer = 3.2;
+          s.lastKnownX = player.x;
+          s.lastKnownY = player.y;
+        } else if (s.state === 'CHASE') {
+          s.alertTimer -= dt;
+          if (s.alertTimer <= 0) {
+            s.state = 'SEARCH';
+            s.alertTimer = 2.2;
+          }
+        } else if (s.state === 'SEARCH') {
+          s.alertTimer -= dt;
+          if (s.alertTimer <= 0) {
+            s.state = 'PATROL';
+          }
+        }
+
+        let targetX = s.x;
+        let targetY = s.y;
+        let moveSpeed = s.patrolSpeed;
+
+        if (s.state === 'CHASE') {
+          targetX = player.x;
+          targetY = player.y;
+          moveSpeed = s.chaseSpeed;
+        } else if (s.state === 'SEARCH') {
+          targetX = s.lastKnownX;
+          targetY = s.lastKnownY;
+          moveSpeed = s.patrolSpeed * 1.15;
+        } else {
+          const wp = s.waypoints[s.wpIndex];
+          targetX = wp.x;
+          targetY = wp.y;
+          if (distSq(s.x, s.y, wp.x, wp.y) < 18 * 18) {
+            s.wpIndex = (s.wpIndex + 1) % s.waypoints.length;
+          }
+        }
+
+        const tdx = targetX - s.x;
+        const tdy = targetY - s.y;
+        const tDist = Math.hypot(tdx, tdy);
+        if (tDist > 4) {
+          s.x += (tdx / tDist) * moveSpeed * dt;
+          s.y += (tdy / tDist) * moveSpeed * dt;
+          const desiredAngle = Math.atan2(tdy, tdx);
+          const aDiff = normalizeAngle(desiredAngle - s.angle);
+          s.angle = normalizeAngle(s.angle + aDiff * Math.min(1, dt * 8));
+        }
+
+        resolveWallCollisions(s, bp);
+
+        // Catch check
+        if (!player.isHidden && player.invulnTimer <= 0 && distSq(player.x, player.y, s.x, s.y) < (player.r + s.r - 2) ** 2) {
+          handlePlayerCaught(s.name);
+          if (gameState !== 'PLAYING') return;
+        }
+      }
+
+      // Smooth Camera Follow
+      const targetCamX = Math.max(0, Math.min(bp.worldW - canvas.width, player.x - canvas.width / 2));
+      const targetCamY = Math.max(0, Math.min(bp.worldH - canvas.height, player.y - canvas.height / 2));
+      camera.x += (targetCamX - camera.x) * Math.min(1, dt * 10);
+      camera.y += (targetCamY - camera.y) * Math.min(1, dt * 10);
+
+      updateHUD();
+    }
+
+    // ============================================================================
+    // 11. RENDERING (WORLD, ENTITIES & LIVE MINIMAP)
+    // ============================================================================
+    function drawDynamicFloorElements(now) {
+      const bp = FLOORS[activeFloor];
+      const st = floorStates[activeFloor];
+      const counts = getTotalSnackCounts();
+
+      // Juice Puddles
+      for (const pud of st.puddles) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(234, 88, 12, 0.35)';
+        ctx.strokeStyle = 'rgba(249, 115, 22, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(pud.x, pud.y, pud.r, pud.r * 0.72, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Air Vents
+      for (const v of bp.vents) {
+        ctx.save();
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(v.x - 18, v.y - 18, 36, 36, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        for (let gy = v.y - 10; gy <= v.y + 10; gy += 6.5) {
+          ctx.beginPath();
+          ctx.moveTo(v.x - 12, gy);
+          ctx.lineTo(v.x + 12, gy);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Stairwell Portal Zone (1F <-> 2F)
+      if (bp.stairLink) {
+        const sl = bp.stairLink;
+        const pulse = 0.65 + Math.sin(now * 4) * 0.2;
+        ctx.save();
+        ctx.fillStyle = `rgba(56, 189, 248, ${0.18 + pulse * 0.12})`;
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(sl.x - sl.w / 2, sl.y - sl.h / 2, sl.w, sl.h, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#0369a1';
+        ctx.font = '800 14px Fredoka, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(sl.label, sl.x, sl.y);
+        ctx.restore();
+      }
+
+      // 1st Floor Main Building Exit
+      if (bp.exitVent) {
+        const ex = bp.exitVent;
+        const unlocked = counts.allCollected;
+        ctx.save();
+        ctx.fillStyle = unlocked ? 'rgba(16, 185, 129, 0.28)' : 'rgba(100, 116, 139, 0.22)';
+        ctx.strokeStyle = unlocked ? '#10b981' : '#64748b';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(ex.x, ex.y, ex.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = unlocked ? '#047857' : '#475569';
+        ctx.font = '800 13px Fredoka, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(unlocked ? 'EXIT OPEN' : 'EXIT', ex.x, ex.y);
+        ctx.restore();
+      }
+
+      // Mousetraps (distinct red hazard aura, metallic snap-bar, coil spring & warning badge)
+      for (const trap of st.traps) {
+        ctx.save();
+
+        if (!trap.triggered) {
+          // Pulsing red danger zone so traps are never mistaken for snacks
+          const pulse = 0.5 + 0.5 * Math.sin(now * 6 + trap.x * 0.05);
+          ctx.fillStyle = `rgba(239, 68, 68, ${0.14 + pulse * 0.14})`;
+          ctx.strokeStyle = `rgba(220, 38, 38, ${0.55 + pulse * 0.35})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.arc(trap.x, trap.y, 24 + pulse * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Wooden trap base
+        ctx.fillStyle = trap.triggered ? '#64748b' : '#78350f';
+        ctx.strokeStyle = trap.triggered ? '#334155' : '#451a03';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.roundRect(trap.x - 16, trap.y - 11, 32, 22, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Red danger trigger pedal (instead of yellow food-like circle)
+        ctx.fillStyle = trap.triggered ? '#475569' : '#ef4444';
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(trap.x + 3, trap.y - 5, 9, 10, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Central steel coil spring
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(trap.x - 1, trap.y - 8);
+        ctx.lineTo(trap.x - 1, trap.y + 8);
+        ctx.stroke();
+
+        // Steel wire snap-bar (pulled back when armed, snapped shut when triggered)
+        ctx.strokeStyle = trap.triggered ? '#94a3b8' : '#f8fafc';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        if (!trap.triggered) {
+          ctx.moveTo(trap.x - 1, trap.y - 9);
+          ctx.lineTo(trap.x - 13, trap.y - 9);
+          ctx.lineTo(trap.x - 13, trap.y + 9);
+          ctx.lineTo(trap.x - 1, trap.y + 9);
+        } else {
+          ctx.moveTo(trap.x - 1, trap.y - 9);
+          ctx.lineTo(trap.x + 13, trap.y - 9);
+          ctx.lineTo(trap.x + 13, trap.y + 9);
+          ctx.lineTo(trap.x - 1, trap.y + 9);
+        }
+        ctx.stroke();
+
+        // Floating red warning triangle above armed traps
+        if (!trap.triggered) {
+          const badgeY = trap.y - 21 + Math.sin(now * 5 + trap.y * 0.05) * 2;
+          ctx.fillStyle = '#dc2626';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(trap.x, badgeY - 8);
+          ctx.lineTo(trap.x + 8, badgeY + 6);
+          ctx.lineTo(trap.x - 8, badgeY + 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '800 10px Nunito, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('!', trap.x, badgeY + 1);
+        }
+
+        ctx.restore();
+      }
+
+      // Snacks
+      for (const snack of st.snacks) {
+        if (snack.collected) continue;
+        const bob = Math.sin(now * 4 + snack.bobOffset) * 4;
+        ctx.save();
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
+        ctx.beginPath();
+        ctx.arc(snack.x, snack.y + 4, 16, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = '24px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(snack.emoji, snack.x, snack.y + bob);
+        ctx.restore();
+      }
+    }
+
+    function drawHideables() {
+      const bp = FLOORS[activeFloor];
+      for (const h of bp.hideables) {
+        if (
+          h.x + h.w < camera.x ||
+          h.x > camera.x + canvas.width ||
+          h.y + h.h < camera.y ||
+          h.y > camera.y + canvas.height
+        ) {
+          continue;
+        }
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+        ctx.beginPath();
+        ctx.roundRect(h.x + 4, h.y + 6, h.w, h.h, 8);
+        ctx.fill();
+
+        ctx.fillStyle = h.color;
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(h.x, h.y, h.w, h.h, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.font = '800 11px Nunito, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(h.label, h.x + h.w / 2, h.y + h.h / 2);
+        ctx.restore();
+      }
+    }
+
+    function drawStaffMember(s) {
+      // Vision Cone
+      ctx.save();
+      const grad = ctx.createRadialGradient(s.x, s.y, 10, s.x, s.y, s.visionRange);
+      if (s.state === 'CHASE') {
+        grad.addColorStop(0, 'rgba(239, 68, 68, 0.42)');
+        grad.addColorStop(1, 'rgba(239, 68, 68, 0.02)');
+      } else if (s.state === 'SEARCH') {
+        grad.addColorStop(0, 'rgba(245, 158, 11, 0.36)');
+        grad.addColorStop(1, 'rgba(245, 158, 11, 0.02)');
+      } else {
+        grad.addColorStop(0, 'rgba(250, 204, 21, 0.28)');
+        grad.addColorStop(1, 'rgba(250, 204, 21, 0.01)');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.arc(s.x, s.y, s.visionRange, s.angle - s.visionAngle * 0.5, s.angle + s.visionAngle * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Staff Body
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+
+      // Shoulders
+      ctx.fillStyle = s.color;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-11, -17, 22, 34, 9);
+      ctx.fill();
+      ctx.stroke();
+
+      // Head
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(2, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Cap
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(0, 0, 9.5, Math.PI * 0.55, Math.PI * 1.45);
+      ctx.fill();
+      ctx.restore();
+
+      // Alert indicator
+      if (s.state === 'CHASE' || s.state === 'SEARCH') {
+        ctx.save();
+        ctx.fillStyle = s.state === 'CHASE' ? '#ef4444' : '#f59e0b';
+        ctx.font = '800 20px Fredoka, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(s.state === 'CHASE' ? '!' : '?', s.x, s.y - 26);
+        ctx.restore();
+      }
+    }
+
+    function drawMinimap(now) {
+      const bp = FLOORS[activeFloor];
+      const st = floorStates[activeFloor];
+      if (!bp || !st) return;
+
+      const isSmall = canvas.width < 640;
+      const mapW = isSmall ? 128 : 160;
+      const mapH = isSmall ? 108 : 136;
+      const pad = isSmall ? 10 : 16;
+      const mx = canvas.width - mapW - pad;
+      const my = pad;
+
+      const scale = Math.min((mapW - 12) / bp.worldW, (mapH - 22) / bp.worldH);
+      const ox = mx + (mapW - bp.worldW * scale) / 2;
+      const oy = my + 16 + (mapH - 22 - bp.worldH * scale) / 2;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(mx, my, mapW, mapH, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '800 10px Nunito, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${bp.name.toUpperCase()} MAP`, mx + mapW / 2, my + 11);
+
+      // Walls
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.6;
+      for (const seg of bp.wallSegments) {
+        ctx.beginPath();
+        ctx.moveTo(ox + seg.x1 * scale, oy + seg.y1 * scale);
+        ctx.lineTo(ox + seg.x2 * scale, oy + seg.y2 * scale);
+        ctx.stroke();
+      }
+
+      // Stairs marker
+      if (bp.stairLink) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(ox + bp.stairLink.x * scale, oy + bp.stairLink.y * scale, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Exit marker
+      if (bp.exitVent) {
+        const counts = getTotalSnackCounts();
+        ctx.fillStyle = counts.allCollected ? '#10b981' : '#64748b';
+        ctx.beginPath();
+        ctx.arc(ox + bp.exitVent.x * scale, oy + bp.exitVent.y * scale, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Remaining snacks
+      ctx.fillStyle = '#facc15';
+      for (const snack of st.snacks) {
+        if (!snack.collected) {
+          ctx.beginPath();
+          ctx.arc(ox + snack.x * scale, oy + snack.y * scale, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Staff dots
+      ctx.fillStyle = '#ef4444';
+      for (const s of st.staff) {
+        ctx.beginPath();
+        ctx.arc(ox + s.x * scale, oy + s.y * scale, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Player dot
+      const blink = Math.sin(now * 10) > -0.3;
+      if (blink) {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ox + player.x * scale, oy + player.y * scale, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function renderGame(now) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const cache = getFloorCache(activeFloor);
+      ctx.save();
+      ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
+
+      // Blit GPU-cached floor & walls
+      blitFloorLayer(cache.base, camera.x, camera.y, canvas.width, canvas.height);
+      drawDynamicFloorElements(now);
+      blitFloorLayer(cache.walls, camera.x, camera.y, canvas.width, canvas.height);
+
+      // Draw Player Rat (underneath hideables if hidden, on top otherwise)
+      const palette = getSelectedPalette();
+      const invulnFlash = player.invulnTimer > 0 && Math.floor(now * 16) % 2 === 0;
+
+      if (player.isHidden) {
+        if (!invulnFlash) {
+          drawRatSprite(ctx, player.x, player.y, player.angle, 1.0, palette, player.animTime, true, player.isDashing);
+        }
+        drawHideables();
+      } else {
+        drawHideables();
+        if (!invulnFlash) {
+          drawRatSprite(ctx, player.x, player.y, player.angle, 1.0, palette, player.animTime, false, player.isDashing);
+        }
+      }
+
+      // Draw Staff & Vision Cones
+      const st = floorStates[activeFloor];
+      if (st) {
+        for (const s of st.staff) {
+          drawStaffMember(s);
+        }
+      }
+
+      ctx.restore();
+
+      if (gameState === 'PLAYING') {
+        drawMinimap(now);
+      }
+    }
+
+    // ============================================================================
+    // 12. MAIN ANIMATION LOOP & UI EVENT LISTENERS
+    // ============================================================================
+    let lastTimestamp = 0;
+    const previewCanvas = document.getElementById('rat-preview-canvas');
+    const previewCtx = previewCanvas.getContext('2d');
+
+    function mainLoop(timestamp) {
+      const now = timestamp * 0.001;
+      const dt = Math.min(0.05, lastTimestamp ? (timestamp - lastTimestamp) * 0.001 : 0.016);
+      lastTimestamp = timestamp;
+
+      if (gameState === 'TITLE') {
+        previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+        drawRatSprite(
+          previewCtx,
+          previewCanvas.width / 2 + 4,
+          previewCanvas.height / 2,
+          0,
+          1.45,
+          getSelectedPalette(),
+          now * 1.4,
+          false,
+          false
+        );
+      }
+
+      if (gameState === 'PLAYING') {
+        updateGame(dt);
+      }
+
+      renderGame(now);
+      requestAnimationFrame(mainLoop);
+    }
+
+    function startNewGame(startPeriod = 1) {
+      ensureAudio();
+      score = 0;
+      lives = 3;
+      initLevel(startPeriod);
+      gameState = 'PLAYING';
+
+      document.getElementById('screen-title').classList.add('hidden');
+      document.getElementById('screen-level').classList.add('hidden');
+      document.getElementById('screen-gameover').classList.add('hidden');
+      document.getElementById('hud-top').classList.remove('hidden');
+      document.getElementById('hud-bottom').classList.remove('hidden');
+      updateTouchControlsVisibility();
+      showToast(`Started on ${FLOORS[activeFloor].name}! Collect all snacks across 1F & 2F!`, 2800);
+    }
+
+    // Floor Selector Buttons
+    const btnFloor1 = document.getElementById('btn-floor-1');
+    const btnFloor2 = document.getElementById('btn-floor-2');
+
+    btnFloor1.addEventListener('click', () => {
+      startingFloor = 1;
+      activeFloor = 1;
+      btnFloor1.classList.add('selected');
+      btnFloor2.classList.remove('selected');
+    });
+
+    btnFloor2.addEventListener('click', () => {
+      startingFloor = 2;
+      activeFloor = 2;
+      btnFloor2.classList.add('selected');
+      btnFloor1.classList.remove('selected');
+    });
+
+    // Modal & HUD Buttons
+    document.getElementById('btn-start').addEventListener('click', () => startNewGame(1));
+    document.getElementById('btn-retry').addEventListener('click', () => startNewGame(1));
+
+    document.getElementById('btn-next-level').addEventListener('click', () => {
+      ensureAudio();
+      initLevel(period + 1);
+      gameState = 'PLAYING';
+      document.getElementById('screen-level').classList.add('hidden');
+      document.getElementById('hud-top').classList.remove('hidden');
+      document.getElementById('hud-bottom').classList.remove('hidden');
+      updateTouchControlsVisibility();
+      showToast(`Period ${period} started! Watch out for mousetraps!`, 2600);
+    });
+
+    document.getElementById('btn-change-rat').addEventListener('click', () => {
+      gameState = 'TITLE';
+      updateTouchControlsVisibility();
+      document.getElementById('screen-gameover').classList.add('hidden');
+      document.getElementById('screen-title').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-mute').addEventListener('click', () => {
+      isMuted = !isMuted;
+      document.getElementById('btn-mute').textContent = isMuted ? '🔇' : '🔊';
+    });
+
+    window.onload = function () {
+      initRatCustomizerUI();
+      initLevel(1);
+      requestAnimationFrame(mainLoop);
+    };
+  </script>
+</body>
+</html>

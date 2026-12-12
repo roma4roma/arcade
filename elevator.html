@@ -1,0 +1,2340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The 67-Floor Elevator Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom game styling, animations, and tactile elevator UI */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top, #1e293b 0%, #0f172a 70%, #020617 100%);
+            color: #f8fafc;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        .font-mono-led {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Responsive canvas styling */
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 1rem;
+            background-color: #0f172a;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+        }
+
+        /* Tactile arcade/game buttons */
+        .game-btn {
+            background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 4px 0 #0f172a, 0 8px 16px rgba(0, 0, 0, 0.4);
+            transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+        }
+
+        .game-btn:hover:not(:disabled) {
+            filter: brightness(1.12);
+        }
+
+        .game-btn:active:not(:disabled),
+        .game-btn.pressed:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #0f172a, 0 2px 6px rgba(0, 0, 0, 0.4);
+        }
+
+        .game-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .game-btn-gold {
+            background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+            border: 1px solid #fde68a;
+            color: #1c1917;
+            box-shadow: 0 4px 0 #78350f, 0 0 20px rgba(245, 158, 11, 0.35);
+        }
+
+        .game-btn-gold:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #78350f, 0 0 10px rgba(245, 158, 11, 0.3);
+        }
+
+        /* Brushed steel elevator button panel */
+        .elevator-panel-bg {
+            background: linear-gradient(135deg, #475569 0%, #334155 40%, #1e293b 100%);
+            border: 2px solid #94a3b8;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+        }
+
+        /* Physical round/squircle elevator buttons */
+        .floor-btn {
+            background: radial-gradient(circle at 35% 30%, #e2e8f0 0%, #94a3b8 65%, #64748b 100%);
+            color: #0f172a;
+            border: 2px solid #334155;
+            box-shadow: inset 0 1px 2px rgba(255,255,255,0.8), 0 3px 5px rgba(0,0,0,0.45);
+            transition: all 0.12s ease;
+        }
+
+        .floor-btn:hover {
+            transform: scale(1.06);
+            border-color: #fbbf24;
+        }
+
+        .floor-btn:active {
+            transform: scale(0.95);
+        }
+
+        .floor-btn.current-floor {
+            background: radial-gradient(circle at 35% 30%, #fef08a 0%, #f59e0b 70%, #b45309 100%);
+            border-color: #fef3c7;
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.85), inset 0 1px 3px rgba(255,255,255,0.9);
+            color: #1c1917;
+        }
+
+        .floor-btn.collected-floor {
+            border-color: #10b981;
+        }
+
+        /* Toast notification animation */
+        @keyframes toastPop {
+            0% { transform: translate(-50%, 16px) scale(0.92); opacity: 0; }
+            15% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+            85% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -10px) scale(0.96); opacity: 0; }
+        }
+
+        .toast-active {
+            animation: toastPop 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* Friendly elevator small-talk card animation */
+        @keyframes chatSlideIn {
+            0% { transform: translateY(14px) scale(0.95); opacity: 0; }
+            100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+
+        .chat-pop {
+            animation: chatSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* Subtle pulse for active elevator call */
+        @keyframes pulseGold {
+            0%, 100% { box-shadow: 0 4px 0 #78350f, 0 0 12px rgba(245, 158, 11, 0.4); }
+            50% { box-shadow: 0 4px 0 #78350f, 0 0 26px rgba(251, 191, 36, 0.85); }
+        }
+
+        .pulse-gold {
+            animation: pulseGold 1.8s infinite;
+        }
+
+        /* Custom sleek scrollbar for modals */
+        .custom-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.45);
+            border-radius: 999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.7);
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col">
+
+    <!-- Top HUD Bar (Outside Canvas) -->
+    <header class="w-full max-w-5xl mx-auto px-3 pt-3 pb-1 flex flex-wrap items-center justify-between gap-2 z-10">
+        <div class="flex items-center gap-2.5 bg-slate-900/85 border border-slate-700/80 px-3.5 py-2 rounded-xl shadow-lg">
+            <div class="bg-black border border-amber-500/40 px-2.5 py-1 rounded-lg flex items-center gap-1.5">
+                <span id="hudDirection" class="text-amber-400 text-xs font-mono-led">●</span>
+                <span id="hudFloorNum" class="text-amber-400 font-mono-led font-bold text-base sm:text-lg tracking-wider">01</span>
+            </div>
+            <div class="leading-tight">
+                <div id="hudFloorName" class="font-bold text-xs sm:text-sm text-slate-100 truncate max-w-[140px] sm:max-w-[240px]">Grand Lobby</div>
+                <div id="hudStatus" class="text-[11px] text-slate-400">Walk right to enter building</div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <!-- Collection Progress Button -->
+            <button id="openCollectionBtn" class="game-btn px-3 py-2 rounded-xl flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-100 cursor-pointer">
+                <span>🎒</span>
+                <span id="hudCollectedCount" class="font-mono-led text-emerald-400">0 / 67</span>
+            </button>
+
+            <!-- Sound / Muzak Toggle -->
+            <button id="soundToggleBtn" class="game-btn px-3 py-2 rounded-xl flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-200 cursor-pointer" title="Toggle Sound & Elevator Muzak">
+                <span id="soundIcon">🔊</span>
+                <span class="hidden sm:inline">Audio</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Game Canvas Container -->
+    <main class="flex-1 w-full max-w-5xl mx-auto px-3 py-2 min-h-0 relative flex items-center justify-center">
+        <div id="canvasWrapper" class="w-full h-full relative rounded-2xl overflow-hidden">
+            <canvas id="gameCanvas"></canvas>
+
+            <!-- Floating Toast Notification inside wrapper -->
+            <div id="toastContainer" class="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-20 hidden">
+                <div id="toastBox" class="bg-slate-900/95 border border-amber-400/60 text-slate-100 px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-3 backdrop-blur-md">
+                    <span id="toastEmoji" class="text-2xl">✨</span>
+                    <div>
+                        <div id="toastTitle" class="font-bold text-sm text-amber-300">Item Collected!</div>
+                        <div id="toastSub" class="text-xs text-slate-300">Added to your bag</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Elevator Small-Talk Dialogue Overlay -->
+            <div id="chatOverlay" class="absolute left-3 right-3 sm:left-4 sm:right-auto sm:w-[370px] top-3 z-30 hidden">
+                <div class="chat-pop bg-slate-900/95 border-2 border-sky-400/70 rounded-2xl p-3.5 shadow-2xl backdrop-blur-md flex flex-col gap-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span id="chatAvatar" class="w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-lg">👋</span>
+                            <div>
+                                <div id="chatSpeakerName" class="font-bold text-xs sm:text-sm text-sky-300 leading-tight">Friendly Passenger</div>
+                                <div id="chatSpeakerRole" class="text-[10px] text-slate-400">Riding the elevator with you</div>
+                            </div>
+                        </div>
+                        <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">Small Talk</span>
+                    </div>
+
+                    <div id="chatBubbleText" class="bg-slate-800/90 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-100 leading-snug">
+                        "How's the weather today?"
+                    </div>
+
+                    <div id="chatChoices" class="flex flex-col gap-1.5">
+                        <!-- Response buttons populated dynamically -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Bottom Controls Bar (Outside Canvas) -->
+    <footer class="w-full max-w-5xl mx-auto px-3 pb-3 pt-1 flex items-center justify-between gap-3 z-10">
+        <!-- Movement Controls -->
+        <div class="flex items-center gap-2.5">
+            <button id="btnLeft" class="game-btn w-14 h-12 sm:w-16 sm:h-12 rounded-xl flex items-center justify-center text-xl font-bold text-slate-100 cursor-pointer" aria-label="Walk Left">
+                ◀
+            </button>
+            <button id="btnRight" class="game-btn w-14 h-12 sm:w-16 sm:h-12 rounded-xl flex items-center justify-center text-xl font-bold text-slate-100 cursor-pointer" aria-label="Walk Right">
+                ▶
+            </button>
+            <span class="hidden md:inline-block text-xs text-slate-400 ml-2">
+                Use <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-slate-200">←</kbd> <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-slate-200">→</kbd> or <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-slate-200">A</kbd> <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-slate-200">D</kbd> to walk &bull; <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-slate-200">E</kbd> / <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-slate-200">Space</kbd> for Elevator
+            </span>
+        </div>
+
+        <!-- Contextual Elevator Button -->
+        <button id="btnElevatorPanel" class="game-btn px-4 sm:px-6 h-12 rounded-xl flex items-center gap-2 font-bold text-sm sm:text-base cursor-pointer" disabled>
+            <span>🛗</span>
+            <span id="btnElevatorLabel">Enter Elevator</span>
+        </button>
+    </footer>
+
+    <!-- Elevator Floor Selector Modal -->
+    <div id="elevatorModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-40 hidden items-center justify-center p-3 sm:p-5">
+        <div class="elevator-panel-bg w-full max-w-2xl max-h-[90vh] rounded-3xl p-4 sm:p-6 flex flex-col gap-4">
+            <!-- Panel Header -->
+            <div class="flex items-center justify-between border-b border-slate-500/50 pb-3">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-100 flex items-center gap-2">
+                        <span>🛗</span> SELECT FLOOR (1–67)
+                    </h2>
+                    <p class="text-xs text-slate-300 mt-0.5">Green border = item collected &bull; Real elevator travel speed</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="bg-black border border-amber-500/50 px-3 py-1.5 rounded-xl text-center">
+                        <div class="text-[9px] text-amber-500/80 uppercase tracking-widest font-bold">Floor</div>
+                        <div id="panelCurrentFloor" class="font-mono-led text-amber-400 font-bold text-lg leading-none">01</div>
+                    </div>
+                    <button id="closeElevatorModal" class="game-btn w-10 h-10 rounded-xl flex items-center justify-center text-slate-200 font-bold cursor-pointer" aria-label="Close panel">
+                        ✕
+                    </button>
+                </div>
+            </div>
+
+            <!-- 67 Floor Buttons Grid -->
+            <div id="floorButtonsGrid" class="grid grid-cols-5 sm:grid-cols-8 md:grid-cols-9 gap-2.5 overflow-y-auto custom-scroll pr-1 py-1">
+                <!-- Populated dynamically by JavaScript -->
+            </div>
+
+            <!-- Legend / Quick Jump Info -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-500/50 text-xs text-slate-300">
+                <div class="flex items-center gap-3">
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-400 inline-block"></span> Current</span>
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full border-2 border-emerald-400 bg-slate-300 inline-block"></span> Collected</span>
+                </div>
+                <span class="text-slate-400 italic">Tip: Enjoy the muzak while riding!</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Collection Log Modal -->
+    <div id="collectionModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-40 hidden items-center justify-center p-3 sm:p-5">
+        <div class="bg-slate-900 border border-slate-700 w-full max-w-3xl max-h-[88vh] rounded-3xl p-4 sm:p-6 flex flex-col gap-4 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-extrabold text-slate-100 flex items-center gap-2">
+                        <span>🎒</span> Tower Collection Log
+                    </h2>
+                    <p id="collectionSubtitle" class="text-xs text-slate-400 mt-0.5">0 of 67 floor items discovered</p>
+                </div>
+                <button id="closeCollectionModal" class="game-btn w-10 h-10 rounded-xl flex items-center justify-center text-slate-200 font-bold cursor-pointer" aria-label="Close collection">
+                    ✕
+                </button>
+            </div>
+
+            <div id="collectionGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 overflow-y-auto custom-scroll pr-1 py-1">
+                <!-- Populated dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * =====================================================================
+         * THE 67-FLOOR ELEVATOR GAME
+         * A cozy 2D side-scrolling skyscraper exploration game with realistic
+         * elevator physics, synthesized elevator muzak, and 67 unique floors.
+         * =====================================================================
+         */
+
+        // ---------------------------------------------------------------------
+        // 1. ALL 67 UNIQUE FLOORS DATA
+        // Format: [floor, roomName, itemName, emoji, wallColor, floorColor, accentColor, decorType, description]
+        // ---------------------------------------------------------------------
+        const RAW_FLOORS = [
+            [1, "Grand Lobby", "Visitor Pass", "🪪", "#2c3545", "#1e2430", "#f59e0b", "lobby", "An official shiny pass to The 67 Tower!"],
+            [2, "Express Mailroom", "Mystery Parcel", "📦", "#3d332a", "#261f1a", "#d97706", "office", "A cardboard box rattling with fun foam peanuts."],
+            [3, "Cocoa & Milk Bar", "Marshmallow Cocoa", "☕", "#3b2720", "#241712", "#f59e0b", "cafe", "Warm chocolatey cocoa topped with mini marshmallows!"],
+            [4, "Sunlit Bakery", "Warm Croissant", "🥐", "#4a3828", "#2e2217", "#fbbf24", "cafe", "Flaky, buttery, and still warm from the oven."],
+            [5, "Indoor Greenhouse", "Mini Bonsai", "🪴", "#1f3a2e", "#162920", "#34d399", "nature", "A tiny, happy tree in a painted clay pot."],
+            [6, "Cat Café", "Tangled Yarn Ball", "🧶", "#422b3d", "#291a26", "#f472b6", "cozy", "Purr-approved bright pink yarn for playful kittens."],
+            [7, "Retro Arcade", "Golden Token", "🪙", "#1e1b4b", "#0f0d2e", "#e879f9", "arcade", "Good for one round of Cosmic Pinball!"],
+            [8, "Vinyl Lounge", "Groovy Music Record", "💿", "#2e2436", "#1b1421", "#a78bfa", "music", "A shiny record full of bouncy, happy tunes."],
+            [9, "Quiet Library", "Storybook Almanac", "📖", "#33261e", "#1f1611", "#fb923c", "library", "Filled with fun secrets about super tall buildings."],
+            [10, "Zen Stretch Studio", "Lavender Mat", "🧘", "#22383b", "#142426", "#5eead4", "gym", "Super comfy for stretching and balancing."],
+            [11, "Poster & Sticker Shop", "Rainbow Poster", "🖼️", "#382933", "#241920", "#fb7185", "gallery", "Bright neon art printed on thick paper."],
+            [12, "Courthouse Museum", "Wooden Gavel", "⚖️", "#262b36", "#171b24", "#eab308", "office", "Tap-tap! Order in the elevator!"],
+            [13, "Lucky Clover Room", "Four-Leaf Clover", "🍀", "#1a3326", "#102118", "#4ade80", "nature", "Most buildings skip Floor 13—good thing we didn't!"],
+            [14, "Sushi Kitchen", "Salmon Nigiri", "🍣", "#2e2525", "#1c1616", "#f87171", "cafe", "Prepared by a cheerful chef on a wooden counter."],
+            [15, "Costume Atelier", "Silk Bowtie", "🎀", "#2b2538", "#1a1624", "#c084fc", "cozy", "Fancy sparkly bowtie for stylish elevator rides."],
+            [16, "Pottery Studio", "Glazed Teacup", "🍵", "#3d2f28", "#261d18", "#f97316", "gallery", "Hand-painted clay cup with colorful speckles."],
+            [17, "Aquarium Gallery", "Glowing Pearl", "🫧", "#132f42", "#0b1e2b", "#38bdf8", "nature", "Shimmers gently beneath the blue fish tank lights."],
+            [18, "Toy Workshop", "Wind-Up Robot", "🤖", "#2a3040", "#1a1e29", "#60a5fa", "arcade", "Clicks and marches in tiny determined circles!"],
+            [19, "Spice & Candy Shop", "Cinnamon Tin", "🌶️", "#45231e", "#2b1411", "#ef4444", "cafe", "Smells like sweet cinnamon rolls and warm holidays."],
+            [20, "Bounce Fitness Club", "Mini Dumbbell", "🏋️", "#26292e", "#181a1f", "#94a3b8", "gym", "Super strong and surprisingly easy to carry!"],
+            [21, "Jazz Band Room", "Brass Trumpet", "🎺", "#332229", "#1f1419", "#fbbf24", "music", "Toot-toot! Plays a cheerful jazzy tune."],
+            [22, "Origami Studio", "Paper Crane", "🦢", "#28363d", "#182226", "#7dd3fc", "gallery", "Folded from a single sheet of shiny gold paper."],
+            [23, "Board Game Den", "20-Sided Die", "🎲", "#2c243b", "#1b1626", "#a855f7", "arcade", "Always seems to land on a lucky 20!"],
+            [24, "24-Hour Pancake Diner", "Blueberry Pancake", "🥞", "#3d282c", "#26181b", "#f43f5e", "cafe", "Fluffy pancakes drizzled with sweet maple syrup."],
+            [25, "Silver Jubilee Hall", "Silver Pocket Watch", "⌚", "#2b303a", "#1c2026", "#cbd5e1", "gallery", "Ticks in perfect rhythm with the elevator cables."],
+            [26, "Comic Book Vault", "Issue #1 Comic", "💥", "#1e2e4a", "#121d30", "#facc15", "library", "A super rare superhero comic in mint condition!"],
+            [27, "Bubble & Scent Lab", "Rainbow Bubble Jar", "🧪", "#362438", "#221624", "#e879f9", "lab", "Blows giant bubbles that smell like cotton candy."],
+            [28, "Indoor Skatepark", "Neon Skate Wheel", "🛹", "#2d333b", "#1c2026", "#fb923c", "gym", "Ready for a cool kickflip off the ramp!"],
+            [29, "Koi Pond Deck", "Bamboo Flute", "🪈", "#1e3631", "#122420", "#2dd4bf", "nature", "Carved bamboo that plays gentle wind notes."],
+            [30, "Mid-Tower Tech Hub", "Glowing Keycap", "⌨️", "#1c2738", "#111824", "#38bdf8", "office", "Satisfyingly clicky bright blue keyboard button."],
+            [31, "Gelato Parlor", "Pistachio Cone", "🍦", "#283b32", "#1a2620", "#86efac", "cafe", "Super chilly and magically never melts!"],
+            [32, "Chess Club Room", "Sparkly Knight", "♞", "#292524", "#1c1917", "#e2e8f0", "cozy", "A shiny carved horse piece for chess champions."],
+            [33, "Sound & Echo Lab", "Tuning Fork", "🎵", "#1f2b3d", "#141c29", "#818cf8", "music", "Hums a crystal-clear musical note when tapped."],
+            [34, "Butterfly Atrium", "Butterfly Charm", "🦋", "#233b35", "#152622", "#34d399", "nature", "A shimmering blue glass butterfly keepsake."],
+            [35, "Clockmaker's Loft", "Tiny Brass Gear", "⚙️", "#382e24", "#241d16", "#f59e0b", "lab", "Precision-crafted with 67 tiny teeth!"],
+            [36, "Cartoon Cinema", "Movie Film Reel", "🎞️", "#2e1f24", "#1c1215", "#f87171", "gallery", "Contains a silly classic cartoon about a bouncy lift."],
+            [37, "Tea Party Room", "Matcha Whisk", "🥣", "#243628", "#162419", "#a3e635", "cozy", "Hand-crafted bamboo whisk for frothy green tea."],
+            [38, "Neon Sign Studio", "Mini Lightning Light", "⚡", "#23193b", "#140e24", "#facc15", "arcade", "Glows softly with electric-blue light."],
+            [39, "Map & Globe Archive", "Explorer Compass", "🧭", "#332a21", "#211b14", "#fbbf24", "library", "Points north—and helps you find every floor!"],
+            [40, "Cloud-Level Bubble Spa", "Fluffy Swan Towel", "🧖", "#1d353b", "#112226", "#67e8f9", "cozy", "Warm, fluffy, and folded into a cute swan."],
+            [41, "Robotics Lab", "Mini Robot Hand", "🦾", "#1f2937", "#111827", "#60a5fa", "lab", "A friendly robotic gadget with a blinking LED."],
+            [42, "Riddle Lounge", "Answer Pebble", "🪨", "#2b2a33", "#1b1a21", "#c084fc", "library", "A smooth river stone with '42' painted on it!"],
+            [43, "Chocolate Factory", "Golden Truffle", "🍫", "#3b231e", "#261612", "#f59e0b", "cafe", "Sweet chocolate dusted with edible sparkles."],
+            [44, "Synthesizer Studio", "Rainbow Patch Cable", "🎛️", "#261e3b", "#171126", "#f472b6", "music", "Plugs into cool keyboards to make space sounds!"],
+            [45, "Dinosaur & Gem Vault", "Amethyst Geode", "🔮", "#2e203d", "#1c1226", "#a855f7", "gallery", "Sparkling purple crystals from deep underground."],
+            [46, "Climbing Gym", "Climber's Chalk Bag", "🧗", "#332d27", "#211d18", "#fb923c", "gym", "Helps you climb the tallest rock walls."],
+            [47, "Marble Studio", "Galaxy Marble", "🔵", "#1c2d3d", "#111c26", "#38bdf8", "gallery", "A shiny glass marble with a swirling blue galaxy inside."],
+            [48, "Radio Broadcast Booth", "Shiny Studio Mic", "🎙️", "#2d2429", "#1c1619", "#ef4444", "music", "Testing, 1-2-3! Broadcasting to the whole city!"],
+            [49, "Honey & Beeswax Shop", "Honeycomb Charm", "🍯", "#3d3122", "#261e14", "#fcd34d", "cozy", "Smells like sweet wildflower honey and sunshine."],
+            [50, "Golden Halfway Club", "Gold Star Medal", "🏅", "#3b3018", "#241d0e", "#fbbf24", "lobby", "Hooray! You made it all the way to Floor 50!"],
+            [51, "Space Alien Desk", "Shiny Foil Hat", "🛸", "#1a2e2e", "#0f1c1c", "#4ade80", "lab", "Super silly and picks up friendly alien waves!"],
+            [52, "Magician's Parlor", "Magic Playing Card", "🃏", "#2b1c26", "#1a1017", "#f43f5e", "arcade", "Abracadabra! Was this card behind your ear?"],
+            [53, "Sky Orchard", "Honeycrisp Apple", "🍎", "#293824", "#192416", "#f87171", "nature", "Crunchy and sweet, grown right by the sunny window."],
+            [54, "Painting Loft", "Jade Paintbrush", "🖌️", "#213030", "#131f1f", "#2dd4bf", "library", "A smooth green paintbrush for masterpiece doodles."],
+            [55, "Wind Tunnel Lab", "Super Paper Plane", "✈️", "#1c2c40", "#101b29", "#7dd3fc", "lab", "Folded with science to glide super far!"],
+            [56, "Orchestra Hall", "Mini Violin", "🎻", "#382520", "#241613", "#fb923c", "music", "Ready to play a grand symphony."],
+            [57, "Cuckoo Clock Gallery", "Wooden Cuckoo Bird", "🐦", "#332820", "#211914", "#eab308", "gallery", "Pops out politely to say 'Cuckoo!' every hour."],
+            [58, "Rainbow Prism Room", "Rainbow Cube", "🧊", "#1b2842", "#101829", "#38bdf8", "lab", "Splits sunlight into bright rainbows across the wall."],
+            [59, "Cloud Bakery", "Fluffy Cloud Cupcake", "🧁", "#3b2c38", "#241a22", "#f9a8d4", "cafe", "Baked light as a feather with pink cloud frosting!"],
+            [60, "Sunset Panorama Deck", "Cool Sunglasses", "🕶️", "#3d262b", "#26161a", "#fb923c", "sky", "Perfect for watching the golden sunset above the clouds."],
+            [61, "Weather Station", "Weather Spinner", "🌡️", "#1d2d40", "#111c29", "#60a5fa", "sky", "Predicts sunny skies and smooth elevator rides!"],
+            [62, "Northern Lights Lounge", "Aurora Prism", "🌌", "#162638", "#0d1724", "#34d399", "sky", "Glows with shimmering ribbons of green and purple light."],
+            [63, "Balloon Hangar", "Mini Blimp Balloon", "🎈", "#2d243b", "#1b1524", "#f472b6", "sky", "A floating mini airship tied to a sparkly ribbon."],
+            [64, "64-Bit Game Spire", "Pixel Crown", "👾", "#1c193b", "#100e26", "#a855f7", "arcade", "A glowing retro crown for awesome video game fans!"],
+            [65, "Cloud Observatory", "Bottled Cloud", "☁️", "#1e2e45", "#121d2e", "#e2e8f0", "sky", "A tiny jar holding a real fluffy drifting cloud!"],
+            [66, "Starlight Juice Bar", "Cosmic Milkshake", "🥤", "#1a1c36", "#0e1024", "#818cf8", "sky", "Sparkles with berry stardust and whipped cream!"],
+            [67, "The Penthouse Crown", "Golden Master Key", "🗝️", "#261e33", "#161021", "#fbbf24", "sky", "The ultimate prize at the very top of The 67 Tower!"]
+        ];
+
+        const FLOORS = RAW_FLOORS.map(f => ({
+            num: f[0],
+            name: f[1],
+            itemName: f[2],
+            emoji: f[3],
+            wallColor: f[4],
+            floorColor: f[5],
+            accentColor: f[6],
+            decor: f[7],
+            desc: f[8]
+        }));
+
+        // Persistent tower residents who live on floors and ride the elevator between them
+        const INITIAL_NPCS = [
+            { name: "Barnaby", role: "Tower Mail Carrier", emoji: "📬", jacket: "#2563eb", hat: "#1e3a8a", skin: "#fcd34d", homeFloor: 2, homeX: 430 },
+            { name: "Chef Pip", role: "Tower Baker", emoji: "👩‍🍳", jacket: "#f8fafc", hat: "#e2e8f0", skin: "#fdba74", homeFloor: 4, homeX: 460 },
+            { name: "Sunny", role: "Greenhouse Gardener", emoji: "🌻", jacket: "#16a34a", hat: "#ca8a04", skin: "#fde68a", homeFloor: 5, homeX: 440 },
+            { name: "Bella", role: "Cat Café Helper", emoji: "🐱", jacket: "#ec4899", hat: "#831843", skin: "#fed7aa", homeFloor: 6, homeX: 420 },
+            { name: "Toby", role: "Arcade Champ", emoji: "🕹️", jacket: "#4f46e5", hat: "#312e81", skin: "#fde68a", homeFloor: 7, homeX: 445 },
+            { name: "Clara", role: "Tower Bookworm", emoji: "📚", jacket: "#b45309", hat: "#78350f", skin: "#fed7aa", homeFloor: 9, homeX: 465 },
+            { name: "Professor Otto", role: "Toy Inventor", emoji: "🤖", jacket: "#0d9488", hat: "#475569", skin: "#fde68a", homeFloor: 18, homeX: 450 },
+            { name: "Leo", role: "Skatepark Regular", emoji: "🛹", jacket: "#f97316", hat: "#be123c", skin: "#fed7aa", homeFloor: 28, homeX: 470 },
+            { name: "Milo", role: "Gelato Scooper", emoji: "🍦", jacket: "#10b981", hat: "#065f46", skin: "#fdba74", homeFloor: 31, homeX: 435 },
+            { name: "Nora", role: "Golden Club Host", emoji: "🏅", jacket: "#eab308", hat: "#854d0e", skin: "#fde68a", homeFloor: 50, homeX: 455 },
+            { name: "Captain Rex", role: "Balloon Pilot", emoji: "🎈", jacket: "#dc2626", hat: "#1e293b", skin: "#d97706", homeFloor: 63, homeX: 430 },
+            { name: "Maya", role: "Cloud Astronomer", emoji: "🔭", jacket: "#7c3aed", hat: "#4c1d95", skin: "#d97706", homeFloor: 65, homeX: 450 }
+        ];
+
+        const SMALL_TALK = [
+            {
+                prompt: "Hi there! How's the weather outside today?",
+                choices: [
+                    { text: "Super sunny and nice! ☀️", reply: "Ooh, I love sunny days! Perfect for riding up to see the clouds!" },
+                    { text: "A little breezy! 💨", reply: "Good thing it's nice and cozy inside this elevator!" },
+                    { text: "I haven't checked—I'm exploring! 🧭", reply: "Haha, an explorer on a mission! Good luck finding all 67 items!" }
+                ]
+            },
+            {
+                prompt: "Whoa, this building is SO tall! Are you going all the way to Floor 67?",
+                choices: [
+                    { text: "Yep, straight to the top! 🚀", reply: "Awesome! Say hi to the clouds up there for me!" },
+                    { text: "I'm stopping at lots of floors! 🎒", reply: "Smart idea! Every single floor has a cool surprise." },
+                    { text: "Just taking a fun elevator ride! 🛗", reply: "Honestly, this elevator is pretty relaxing, isn't it?" }
+                ]
+            },
+            {
+                prompt: "Do you like this elevator music? It's kind of catchy!",
+                choices: [
+                    { text: "Yes! I'm tapping my feet! 🎵", reply: "Me too! Da-da-dum, da-da-dum!" },
+                    { text: "It's super chill and cozy. 😌", reply: "Right? Makes the ride feel like a mini vacation." },
+                    { text: "I like the DING sound best! 🔔", reply: "Haha, nothing beats a classic elevator DING!" }
+                ]
+            },
+            {
+                prompt: "Have you visited the Cat Café on Floor 6 yet?",
+                choices: [
+                    { text: "Yes, the kittens are adorable! 🐱", reply: "Aren't they the cutest? One tried to chase my shoelace!" },
+                    { text: "Not yet, I'll go next! 🧶", reply: "You're gonna love it! Bring some extra pets for the kitties." },
+                    { text: "Wait, there's a Cat Café?! 😲", reply: "Oh yeah! Floor 6 is purr-fect—you have to check it out!" }
+                ]
+            },
+            {
+                prompt: "What's your favorite snack in the whole tower?",
+                choices: [
+                    { text: "Warm croissants on Floor 4! 🥐", reply: "Yum! You can practically smell them through the elevator doors!" },
+                    { text: "Pistachio gelato on Floor 31! 🍦", reply: "Ooh, great choice! And it never even melts!" },
+                    { text: "Blueberry pancakes on Floor 24! 🥞", reply: "Pancakes at any hour of the day? Count me in!" }
+                ]
+            },
+            {
+                prompt: "Psst... do you think there's really a cloud in a jar on Floor 65?",
+                choices: [
+                    { text: "I hope so, I want to see it! ☁️", reply: "Me too! Imagine having your own tiny pet cloud!" },
+                    { text: "Maybe it's made of cotton candy! 🍭", reply: "Haha! That would be the tastiest science experiment ever." },
+                    { text: "I'm going to find out myself! 🔍", reply: "That's the spirit! Nothing beats seeing it with your own eyes." }
+                ]
+            },
+            {
+                prompt: "Nice backpack! Are you collecting things from every floor?",
+                choices: [
+                    { text: "Yep, trying to get all 67! 🏆", reply: "Whoa, a true Tower Champion! You've got this!" },
+                    { text: "Just grabbing cool stuff I find! ✨", reply: "That's the best way to explore—no rush at all!" },
+                    { text: "It's getting pretty full! 🎒", reply: "Good thing elevator backpacks have magic extra pockets!" }
+                ]
+            },
+            {
+                prompt: "Wait... did you know most tall buildings skip Floor 13?",
+                choices: [
+                    { text: "Whoa, really? Why? 🤔", reply: "Some people think 13 is unlucky, but our Floor 13 is super lucky!" },
+                    { text: "Yep! Glad this tower kept it! 🍀", reply: "Same! You can't skip a floor with a lucky four-leaf clover!" },
+                    { text: "My favorite number is 67! 🌟", reply: "Haha, then you picked the absolute best tower to visit!" }
+                ]
+            }
+        ];
+
+        // ---------------------------------------------------------------------
+        // 2. SYNTHESIZED AUDIO ENGINE (Web Audio API - Zero External URLs)
+        // ---------------------------------------------------------------------
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+                this.muzakTimer = null;
+                this.muzakStep = 0;
+                this.humOsc = null;
+                this.humGain = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            }
+
+            toggle() {
+                this.enabled = !this.enabled;
+                if (!this.enabled) {
+                    this.stopMuzak();
+                    this.stopMotorHum();
+                }
+                return this.enabled;
+            }
+
+            // Soft footstep tap
+            playStep() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(110 + Math.random() * 25, now);
+                osc.frequency.exponentialRampToValueAtTime(45, now + 0.045);
+                gain.gain.setValueAtTime(0.05, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.055);
+            }
+
+            // Mechanical button click
+            playButton() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(620, now);
+                osc.frequency.exponentialRampToValueAtTime(300, now + 0.05);
+                gain.gain.setValueAtTime(0.09, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.065);
+            }
+
+            // Elevator door sliding whoosh
+            playDoorSlide() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const bufferSize = this.ctx.sampleRate * 0.65;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * 0.35;
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(280, now);
+                filter.frequency.linearRampToValueAtTime(520, now + 0.3);
+                filter.frequency.linearRampToValueAtTime(220, now + 0.65);
+                filter.Q.value = 2.5;
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(0.06, now + 0.15);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+
+            // Subtle floor-passing tick
+            playFloorTick() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, now);
+                gain.gain.setValueAtTime(0.025, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.045);
+            }
+
+            // Classic two-tone elevator DING-DONG
+            playDing() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const notes = [880, 659.25]; // A5 -> E5
+                notes.forEach((freq, idx) => {
+                    const start = now + idx * 0.22;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, start);
+                    gain.gain.setValueAtTime(0.14, start);
+                    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.85);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(start);
+                    osc.stop(start + 0.9);
+                });
+            }
+
+            // Cheerful collectible pickup arpeggio
+            playPickup() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 E5 G5 C6
+                notes.forEach((freq, idx) => {
+                    const start = now + idx * 0.07;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, start);
+                    gain.gain.setValueAtTime(0.11, start);
+                    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(start);
+                    osc.stop(start + 0.3);
+                });
+            }
+
+            // Friendly small-talk chat bubble pop
+            playChatPop() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(420, now);
+                osc.frequency.exponentialRampToValueAtTime(680, now + 0.08);
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.11);
+            }
+
+            // Continuous low elevator motor hum that adjusts with velocity
+            updateMotorHum(speedRatio) {
+                if (!this.enabled || !this.ctx) {
+                    this.stopMotorHum();
+                    return;
+                }
+                if (speedRatio > 0.02) {
+                    if (!this.humOsc) {
+                        this.humOsc = this.ctx.createOscillator();
+                        this.humGain = this.ctx.createGain();
+                        this.humOsc.type = 'sine';
+                        this.humOsc.frequency.value = 55;
+                        this.humGain.gain.value = 0.001;
+                        this.humOsc.connect(this.humGain);
+                        this.humGain.connect(this.ctx.destination);
+                        this.humOsc.start();
+                    }
+                    const now = this.ctx.currentTime;
+                    this.humOsc.frequency.setTargetAtTime(52 + speedRatio * 34, now, 0.08);
+                    this.humGain.gain.setTargetAtTime(0.035 * Math.min(1, speedRatio + 0.2), now, 0.1);
+                } else {
+                    this.stopMotorHum();
+                }
+            }
+
+            stopMotorHum() {
+                if (this.humOsc) {
+                    try {
+                        this.humOsc.stop();
+                        this.humOsc.disconnect();
+                    } catch (e) {}
+                    this.humOsc = null;
+                    this.humGain = null;
+                }
+            }
+
+            // Cozy procedural Bossa Nova elevator muzak while moving
+            startMuzak() {
+                if (!this.enabled || !this.ctx || this.muzakTimer) return;
+                // Gentle jazz-lounge melody notes (Hz)
+                const melody = [
+                    329.63, 392.00, 493.88, 0,
+                    440.00, 392.00, 329.63, 293.66,
+                    349.23, 440.00, 523.25, 0,
+                    493.88, 440.00, 392.00, 0
+                ];
+                const bass = [
+                    130.81, 0, 196.00, 0,
+                    146.83, 0, 220.00, 0,
+                    174.61, 0, 130.81, 0,
+                    196.00, 0, 146.83, 0
+                ];
+
+                this.muzakTimer = setInterval(() => {
+                    if (!this.enabled || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const idx = this.muzakStep % melody.length;
+
+                    // Soft electric-piano melody
+                    if (melody[idx] > 0) {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(melody[idx], now);
+                        gain.gain.setValueAtTime(0.035, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.38);
+                    }
+
+                    // Soft upright bass
+                    if (bass[idx] > 0) {
+                        const bOsc = this.ctx.createOscillator();
+                        const bGain = this.ctx.createGain();
+                        bOsc.type = 'triangle';
+                        bOsc.frequency.setValueAtTime(bass[idx], now);
+                        bGain.gain.setValueAtTime(0.04, now);
+                        bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+                        bOsc.connect(bGain);
+                        bGain.connect(this.ctx.destination);
+                        bOsc.start(now);
+                        bOsc.stop(now + 0.34);
+                    }
+
+                    this.muzakStep++;
+                }, 380);
+            }
+
+            stopMuzak() {
+                if (this.muzakTimer) {
+                    clearInterval(this.muzakTimer);
+                    this.muzakTimer = null;
+                }
+            }
+        }
+
+        const sound = new SoundEngine();
+
+        // ---------------------------------------------------------------------
+        // 3. GAME STATE & CONSTANTS
+        // ---------------------------------------------------------------------
+        const WORLD = {
+            OUTSIDE_START: 40,
+            BUILDING_DOOR_X: 430,
+            ROOM_LEFT_WALL: 110,
+            ELEVATOR_LEFT_X: 820,
+            ELEVATOR_WIDTH: 148,
+            ELEVATOR_RIGHT_X: 968,
+            FLOOR_HEIGHT: 360 // Vertical pixels per floor for smooth scrolling
+        };
+
+        const state = {
+            // Player
+            player: {
+                x: 115, // Starts outside on the sidewalk!
+                facing: 1, // 1 = right, -1 = left
+                speed: 235, // pixels per second
+                walkCycle: 0,
+                stepTimer: 0,
+                isMoving: false,
+                inElevator: false,
+                outsideDoorOpen: 0 // 0 to 1 for automatic lobby glass doors
+            },
+
+            // Elevator Physics (Realistic skyscraper elevator pacing)
+            elevator: {
+                status: 'IDLE_OPEN', // 'IDLE_OPEN', 'CLOSING', 'MOVING', 'OPENING', 'PASSENGER_STOP'
+                currentFloor: 1,     // Integer current/displayed floor
+                posFloor: 1.0,       // Continuous floating-point floor position
+                targetFloor: 1,      // Immediate next stop (could be a passenger stop)
+                finalTarget: 1,      // Player's chosen destination floor
+                isIntermediateStop: false,
+                velocity: 0,         // Floors per second
+                maxSpeed: 1.45,      // ~0.69s per floor at cruise speed (authentic local/mid-rise pace)
+                accel: 0.72,         // Smooth realistic acceleration/deceleration
+                doorOpen: 1.0,       // 0.0 (closed) to 1.0 (open)
+                lastTickFloor: 1,
+                rideHintIndex: 0
+            },
+
+            // Camera
+            camera: {
+                x: 0
+            },
+
+            // Input flags
+            input: {
+                left: false,
+                right: false
+            },
+
+            // Collected floor numbers (Set of integers 1..67)
+            collected: new Set(),
+
+            // Persistent NPCs living on and traveling between floors
+            npcs: INITIAL_NPCS.map((npc, idx) => ({
+                id: idx,
+                name: npc.name,
+                role: npc.role,
+                emoji: npc.emoji,
+                jacket: npc.jacket,
+                hat: npc.hat,
+                skin: npc.skin,
+                floor: npc.homeFloor,
+                x: npc.homeX,
+                homeX: npc.homeX,
+                targetX: npc.homeX,
+                facing: -1,
+                walkCycle: 0,
+                phase: 'ROAMING', // 'ROAMING', 'WAITING_TO_BOARD', 'BOARDING', 'RIDING', 'EXITING'
+                idleTimer: 1.5 + idx * 0.6
+            })),
+
+            // Active elevator ride companion & small talk state
+            passenger: {
+                npc: null,
+                boardFloor: 1,
+                exitFloor: 1,
+                convo: null,
+                answered: false,
+                ridesCount: 0
+            },
+
+            // Particles for item pickup celebration
+            particles: [],
+
+            // Clouds for outside/high-altitude windows
+            clouds: Array.from({ length: 10 }, (_, i) => ({
+                x: i * 160 + Math.random() * 80,
+                y: 35 + Math.random() * 110,
+                scale: 0.65 + Math.random() * 0.75,
+                speed: 8 + Math.random() * 12
+            })),
+
+            // Modal states
+            modalOpen: false,
+            lastTime: 0,
+            elapsed: 0
+        };
+
+        // ---------------------------------------------------------------------
+        // 4. DOM REFERENCES & UI HELPERS
+        // ---------------------------------------------------------------------
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const canvasWrapper = document.getElementById('canvasWrapper');
+
+        const hudFloorNum = document.getElementById('hudFloorNum');
+        const hudDirection = document.getElementById('hudDirection');
+        const hudFloorName = document.getElementById('hudFloorName');
+        const hudStatus = document.getElementById('hudStatus');
+        const hudCollectedCount = document.getElementById('hudCollectedCount');
+
+        const btnLeft = document.getElementById('btnLeft');
+        const btnRight = document.getElementById('btnRight');
+        const btnElevatorPanel = document.getElementById('btnElevatorPanel');
+        const btnElevatorLabel = document.getElementById('btnElevatorLabel');
+        const soundToggleBtn = document.getElementById('soundToggleBtn');
+        const soundIcon = document.getElementById('soundIcon');
+
+        const elevatorModal = document.getElementById('elevatorModal');
+        const closeElevatorModal = document.getElementById('closeElevatorModal');
+        const floorButtonsGrid = document.getElementById('floorButtonsGrid');
+        const panelCurrentFloor = document.getElementById('panelCurrentFloor');
+
+        const collectionModal = document.getElementById('collectionModal');
+        const openCollectionBtn = document.getElementById('openCollectionBtn');
+        const closeCollectionModal = document.getElementById('closeCollectionModal');
+        const collectionGrid = document.getElementById('collectionGrid');
+        const collectionSubtitle = document.getElementById('collectionSubtitle');
+
+        const toastContainer = document.getElementById('toastContainer');
+        const toastEmoji = document.getElementById('toastEmoji');
+        const toastTitle = document.getElementById('toastTitle');
+        const toastSub = document.getElementById('toastSub');
+        let toastTimeout = null;
+
+        const chatOverlay = document.getElementById('chatOverlay');
+        const chatAvatar = document.getElementById('chatAvatar');
+        const chatSpeakerName = document.getElementById('chatSpeakerName');
+        const chatSpeakerRole = document.getElementById('chatSpeakerRole');
+        const chatBubbleText = document.getElementById('chatBubbleText');
+        const chatChoices = document.getElementById('chatChoices');
+
+        function startPassengerSmallTalk() {
+            const p = state.passenger.npc;
+            if (!p) return;
+            const convo = state.passenger.convo || SMALL_TALK[Math.floor(Math.random() * SMALL_TALK.length)];
+
+            state.passenger.convo = convo;
+            state.passenger.answered = false;
+
+            chatAvatar.textContent = p.emoji;
+            chatSpeakerName.textContent = p.name;
+            chatSpeakerRole.textContent = `${p.role} • Going to FL ${formatFloor(state.passenger.exitFloor)}`;
+            chatBubbleText.textContent = `"${convo.prompt}"`;
+
+            chatChoices.innerHTML = '';
+            convo.choices.forEach((choice) => {
+                const btn = document.createElement('button');
+                btn.className = 'w-full text-left px-3 py-2 rounded-xl bg-slate-800 hover:bg-sky-600/40 border border-slate-600 hover:border-sky-400 text-xs sm:text-sm text-slate-100 font-medium transition-colors cursor-pointer';
+                btn.textContent = choice.text;
+                btn.addEventListener('click', () => {
+                    sound.init();
+                    sound.playChatPop();
+                    state.passenger.answered = true;
+                    chatBubbleText.textContent = `"${choice.reply}"`;
+                    chatChoices.innerHTML = '';
+
+                    const byeBtn = document.createElement('button');
+                    byeBtn.className = 'w-full text-center px-3 py-1.5 rounded-xl bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-400/50 text-xs font-semibold text-emerald-200 transition-colors cursor-pointer';
+                    byeBtn.textContent = 'Nice chatting! 👋';
+                    byeBtn.addEventListener('click', () => {
+                        sound.playButton();
+                        chatOverlay.classList.add('hidden');
+                    });
+                    chatChoices.appendChild(byeBtn);
+                });
+                chatChoices.appendChild(btn);
+            });
+
+            chatOverlay.classList.remove('hidden');
+            sound.playChatPop();
+        }
+
+        function clearActiveRideCompanion() {
+            state.passenger.npc = null;
+            state.passenger.convo = null;
+            chatOverlay.classList.add('hidden');
+        }
+
+        function getFloorHangoutX(floorNum, npcId) {
+            if (floorNum === 1) {
+                return 520 + ((npcId * 43) % 150);
+            }
+            return 320 + ((npcId * 57) % 230);
+        }
+
+        function showToast(emoji, title, subtitle) {
+            toastEmoji.textContent = emoji;
+            toastTitle.textContent = title;
+            toastSub.textContent = subtitle;
+
+            toastContainer.classList.remove('hidden', 'toast-active');
+            // Force reflow to restart CSS animation
+            void toastContainer.offsetWidth;
+            toastContainer.classList.add('toast-active');
+
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastContainer.classList.add('hidden');
+                toastContainer.classList.remove('toast-active');
+            }, 3250);
+        }
+
+        function formatFloor(num) {
+            return String(Math.round(num)).padStart(2, '0');
+        }
+
+        function updateHUD() {
+            const dispFloor = Math.max(1, Math.min(67, Math.round(state.elevator.posFloor)));
+            const floorData = FLOORS[dispFloor - 1];
+
+            hudFloorNum.textContent = formatFloor(dispFloor);
+            // Don't spoil other floors' room names while the elevator is moving or making a hallway passenger stop!
+            if (state.elevator.status === 'MOVING' || state.elevator.status === 'CLOSING') {
+                hudFloorName.textContent = `Elevator Shaft`;
+            } else if (state.elevator.isIntermediateStop) {
+                hudFloorName.textContent = `Floor ${formatFloor(dispFloor)} Hallway`;
+            } else {
+                hudFloorName.textContent = floorData.name;
+            }
+            hudCollectedCount.textContent = `${state.collected.size} / 67`;
+
+            if (state.elevator.status === 'MOVING') {
+                const goingUp = state.elevator.finalTarget > state.elevator.posFloor;
+                hudDirection.textContent = goingUp ? '▲' : '▼';
+                const remaining = Math.abs(state.elevator.finalTarget - state.elevator.posFloor);
+                const speedFps = Math.abs(state.elevator.velocity);
+                const eta = speedFps > 0.2 ? Math.ceil(remaining / speedFps) : Math.ceil(remaining);
+                hudStatus.textContent = `Riding to Floor ${state.elevator.finalTarget} (~${eta}s)`;
+            } else if (state.elevator.status === 'PASSENGER_STOP') {
+                hudDirection.textContent = '●';
+                const pName = state.passenger.npc ? state.passenger.npc.name : 'Passenger';
+                if (state.passenger.npc && state.passenger.npc.phase === 'BOARDING') {
+                    hudStatus.textContent = `${pName} is getting on at Floor ${state.elevator.currentFloor}!`;
+                } else {
+                    hudStatus.textContent = `${pName} is getting off at Floor ${state.elevator.currentFloor}!`;
+                }
+            } else if (state.elevator.status === 'CLOSING') {
+                hudDirection.textContent = '●';
+                hudStatus.textContent = `Heading to Floor ${state.elevator.finalTarget}...`;
+            } else if (state.elevator.status === 'OPENING') {
+                hudDirection.textContent = '●';
+                hudStatus.textContent = state.elevator.isIntermediateStop
+                    ? `Quick stop at Floor ${state.elevator.currentFloor}...`
+                    : `Arrived at Floor ${state.elevator.currentFloor}!`;
+            } else {
+                hudDirection.textContent = '●';
+                if (state.player.inElevator) {
+                    hudStatus.textContent = 'In Elevator — Select a floor to ride';
+                } else if (state.elevator.currentFloor === 1 && state.player.x < WORLD.BUILDING_DOOR_X) {
+                    hudStatus.textContent = 'Outside — Walk right to enter The 67 Tower';
+                } else if (!state.collected.has(state.elevator.currentFloor)) {
+                    hudStatus.textContent = `Explore Floor ${state.elevator.currentFloor} to find the item!`;
+                } else {
+                    hudStatus.textContent = `Floor ${state.elevator.currentFloor} cleared! Return to elevator`;
+                }
+            }
+
+            // Update bottom Elevator Panel button state
+            const canOpenPanel = state.player.inElevator && state.elevator.status === 'IDLE_OPEN';
+            btnElevatorPanel.disabled = !canOpenPanel;
+            if (canOpenPanel) {
+                btnElevatorPanel.classList.add('game-btn-gold', 'pulse-gold');
+                btnElevatorLabel.textContent = 'Choose Floor (1–67)';
+            } else {
+                btnElevatorPanel.classList.remove('game-btn-gold', 'pulse-gold');
+                if (state.elevator.status === 'MOVING') {
+                    btnElevatorLabel.textContent = `Riding → FL ${formatFloor(state.elevator.finalTarget)}`;
+                } else if (state.elevator.status === 'PASSENGER_STOP') {
+                    btnElevatorLabel.textContent = 'Passenger Stop...';
+                } else if (state.elevator.status === 'CLOSING' || state.elevator.status === 'OPENING') {
+                    btnElevatorLabel.textContent = 'Starting Ride...';
+                } else {
+                    btnElevatorLabel.textContent = 'Enter Elevator';
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. ELEVATOR PANEL & COLLECTION MODALS
+        // ---------------------------------------------------------------------
+        function buildElevatorPanel() {
+            floorButtonsGrid.innerHTML = '';
+            panelCurrentFloor.textContent = formatFloor(state.elevator.currentFloor);
+
+            // Render floors 67 down to 1 (like a real skyscraper elevator!)
+            for (let f = 67; f >= 1; f--) {
+                const btn = document.createElement('button');
+                const isCurrent = f === state.elevator.currentFloor;
+                const isCollected = state.collected.has(f);
+
+                btn.className = `floor-btn h-11 rounded-xl font-mono-led font-bold text-sm flex flex-col items-center justify-center relative cursor-pointer ${isCurrent ? 'current-floor' : ''} ${isCollected ? 'collected-floor' : ''}`;
+                btn.innerHTML = `
+                    <span>${f}</span>
+                    ${isCollected ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 absolute top-1 right-1"></span>' : ''}
+                `;
+                btn.title = `Floor ${f}: ${FLOORS[f - 1].name}`;
+
+                btn.addEventListener('click', () => {
+                    sound.init();
+                    sound.playButton();
+                    selectFloor(f);
+                });
+
+                floorButtonsGrid.appendChild(btn);
+            }
+        }
+
+        function openElevatorPanel() {
+            if (!state.player.inElevator || state.elevator.status !== 'IDLE_OPEN') return;
+            sound.init();
+            sound.playButton();
+            state.input.left = false;
+            state.input.right = false;
+            state.modalOpen = true;
+            buildElevatorPanel();
+            elevatorModal.classList.remove('hidden');
+            elevatorModal.classList.add('flex');
+        }
+
+        function closeModals() {
+            state.modalOpen = false;
+            elevatorModal.classList.add('hidden');
+            elevatorModal.classList.remove('flex');
+            collectionModal.classList.add('hidden');
+            collectionModal.classList.remove('flex');
+        }
+
+        function selectFloor(target) {
+            closeModals();
+            if (target === state.elevator.currentFloor) {
+                showToast('🛗', `Already on Floor ${target}`, FLOORS[target - 1].name);
+                return;
+            }
+
+            const startFloor = state.elevator.currentFloor;
+            const dist = Math.abs(target - startFloor);
+            const dir = Math.sign(target - startFloor);
+
+            state.elevator.finalTarget = target;
+            state.elevator.isIntermediateStop = false;
+
+            // Position player neatly on the left side of the elevator cab
+            state.player.x = WORLD.ELEVATOR_LEFT_X + WORLD.ELEVATOR_WIDTH * 0.34;
+            state.player.facing = 1;
+
+            // If any NPC was still walking out to their spot on a floor, settle them on that floor right away
+            for (const npc of state.npcs) {
+                if (npc.phase !== 'ROAMING') {
+                    npc.phase = 'ROAMING';
+                    npc.x = npc.targetX;
+                    npc.homeX = npc.targetX;
+                }
+            }
+            clearActiveRideCompanion();
+
+            // Check if a persistent resident on startFloor or along the route wants to ride!
+            state.passenger.ridesCount++;
+            const shouldPickRider = dist >= 2 && (state.passenger.ridesCount === 1 || Math.random() < 0.78);
+
+            if (shouldPickRider) {
+                const minF = Math.min(startFloor, target);
+                const maxF = Math.max(startFloor, target);
+
+                const onStartFloor = state.npcs.filter(n => n.phase === 'ROAMING' && n.floor === startFloor);
+                const alongRoute = state.npcs.filter(n => n.phase === 'ROAMING' && n.floor > minF && n.floor < maxF);
+
+                let chosenNpc = null;
+                if (onStartFloor.length > 0 && (alongRoute.length === 0 || Math.random() < 0.65)) {
+                    chosenNpc = onStartFloor[Math.floor(Math.random() * onStartFloor.length)];
+                } else if (alongRoute.length > 0) {
+                    chosenNpc = alongRoute[Math.floor(Math.random() * alongRoute.length)];
+                }
+
+                if (chosenNpc) {
+                    const boardFloor = chosenNpc.floor;
+                    const remDist = Math.abs(target - boardFloor);
+                    let exitFloor = target;
+
+                    // Sometimes the passenger gets off at an earlier floor along the trip and stays there
+                    if (remDist >= 3 && Math.random() < 0.45) {
+                        const candidateExit = target - dir * Math.max(1, Math.floor(remDist * 0.35));
+                        if (dir > 0 ? candidateExit > boardFloor : candidateExit < boardFloor) {
+                            exitFloor = candidateExit;
+                        }
+                    }
+
+                    const convo = SMALL_TALK[Math.floor(Math.random() * SMALL_TALK.length)];
+                    state.passenger.npc = chosenNpc;
+                    state.passenger.boardFloor = boardFloor;
+                    state.passenger.exitFloor = exitFloor;
+                    state.passenger.convo = convo;
+
+                    if (boardFloor === startFloor) {
+                        // Resident walks straight from where they are standing on this floor into the elevator!
+                        chosenNpc.phase = 'BOARDING';
+                        chosenNpc.facing = 1;
+                        state.elevator.targetFloor = exitFloor;
+                        state.elevator.status = 'PASSENGER_STOP';
+                        showToast(chosenNpc.emoji, `${chosenNpc.name} is hopping on!`, `Heading to Floor ${exitFloor}`);
+                        updateHUD();
+                        return;
+                    } else {
+                        // Resident waits right outside the elevator on their floor for pickup
+                        chosenNpc.phase = 'WAITING_TO_BOARD';
+                        chosenNpc.x = WORLD.ELEVATOR_LEFT_X - 85;
+                        chosenNpc.facing = 1;
+                        state.elevator.targetFloor = boardFloor;
+                        state.elevator.status = 'CLOSING';
+                        sound.playDoorSlide();
+                        updateHUD();
+                        return;
+                    }
+                }
+            }
+
+            state.elevator.targetFloor = target;
+            state.elevator.status = 'CLOSING';
+            sound.playDoorSlide();
+            updateHUD();
+        }
+
+        function openCollectionLog() {
+            sound.init();
+            sound.playButton();
+            state.input.left = false;
+            state.input.right = false;
+            state.modalOpen = true;
+
+            collectionSubtitle.textContent = `${state.collected.size} of 67 floor items discovered`;
+            collectionGrid.innerHTML = '';
+
+            FLOORS.forEach(f => {
+                const found = state.collected.has(f.num);
+                const card = document.createElement('div');
+                card.className = found
+                    ? 'bg-slate-800/90 border border-emerald-500/40 rounded-2xl p-3 flex items-start gap-3'
+                    : 'bg-slate-900/70 border border-slate-800 rounded-2xl p-3 flex items-start gap-3 opacity-60';
+
+                card.innerHTML = `
+                    <div class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0 ${found ? 'bg-slate-700/80' : 'bg-slate-800/80'}">
+                        ${found ? f.emoji : '🔒'}
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-[11px] font-mono-led ${found ? 'text-emerald-400' : 'text-slate-500'}">FLOOR ${formatFloor(f.num)} &bull; ${f.name}</div>
+                        <div class="font-bold text-sm text-slate-100 truncate">${found ? f.itemName : '???'}</div>
+                        <div class="text-xs text-slate-400 leading-snug mt-0.5">${found ? f.desc : 'Visit this floor to collect its item.'}</div>
+                    </div>
+                `;
+                collectionGrid.appendChild(card);
+            });
+
+            collectionModal.classList.remove('hidden');
+            collectionModal.classList.add('flex');
+        }
+
+        // ---------------------------------------------------------------------
+        // 6. INPUT LISTENERS (Keyboard + Mouse + Touch)
+        // ---------------------------------------------------------------------
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && state.modalOpen) {
+                closeModals();
+                return;
+            }
+            if (state.modalOpen) return;
+
+            sound.init();
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                state.input.left = true;
+                btnLeft.classList.add('pressed');
+            }
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                state.input.right = true;
+                btnRight.classList.add('pressed');
+            }
+            if (e.key === 'e' || e.key === 'E' || e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowUp') {
+                if (state.player.inElevator && state.elevator.status === 'IDLE_OPEN') {
+                    e.preventDefault();
+                    openElevatorPanel();
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                state.input.left = false;
+                btnLeft.classList.remove('pressed');
+            }
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                state.input.right = false;
+                btnRight.classList.remove('pressed');
+            }
+        });
+
+        // Helper to bind hold-buttons for both mouse and touch
+        function bindHoldButton(el, dir) {
+            const start = (e) => {
+                e.preventDefault();
+                if (state.modalOpen) return;
+                sound.init();
+                state.input[dir] = true;
+                el.classList.add('pressed');
+            };
+            const end = (e) => {
+                e.preventDefault();
+                state.input[dir] = false;
+                el.classList.remove('pressed');
+            };
+            el.addEventListener('mousedown', start);
+            el.addEventListener('mouseup', end);
+            el.addEventListener('mouseleave', end);
+            el.addEventListener('touchstart', start, { passive: false });
+            el.addEventListener('touchend', end, { passive: false });
+            el.addEventListener('touchcancel', end, { passive: false });
+        }
+
+        bindHoldButton(btnLeft, 'left');
+        bindHoldButton(btnRight, 'right');
+
+        btnElevatorPanel.addEventListener('click', openElevatorPanel);
+        closeElevatorModal.addEventListener('click', closeModals);
+        openCollectionBtn.addEventListener('click', openCollectionLog);
+        closeCollectionModal.addEventListener('click', closeModals);
+
+        // Close modal if clicking dark backdrop
+        elevatorModal.addEventListener('click', (e) => {
+            if (e.target === elevatorModal) closeModals();
+        });
+        collectionModal.addEventListener('click', (e) => {
+            if (e.target === collectionModal) closeModals();
+        });
+
+        soundToggleBtn.addEventListener('click', () => {
+            sound.init();
+            const on = sound.toggle();
+            soundIcon.textContent = on ? '🔊' : '🔇';
+        });
+
+        // ---------------------------------------------------------------------
+        // 7. RESPONSIVE CANVAS SIZING
+        // ---------------------------------------------------------------------
+        let viewW = 900;
+        let viewH = 480;
+
+        function resizeCanvas() {
+            const rect = canvasWrapper.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            viewW = Math.max(320, rect.width);
+            viewH = Math.max(260, rect.height);
+            canvas.width = Math.floor(viewW * dpr);
+            canvas.height = Math.floor(viewH * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // ---------------------------------------------------------------------
+        // 8. COLLECTIBLE POSITION HELPER & PARTICLES
+        // ---------------------------------------------------------------------
+        function getItemX(floorNum) {
+            if (floorNum === 1) {
+                // On Floor 1, Visitor Pass sits on the Lobby Reception Desk!
+                return 615;
+            }
+            // Deterministic varied placement on Floors 2-67
+            return 220 + ((floorNum * 97) % 340);
+        }
+
+        function spawnPickupParticles(x, y, color) {
+            for (let i = 0; i < 24; i++) {
+                const angle = (Math.PI * 2 * i) / 24 + Math.random() * 0.3;
+                const speed = 60 + Math.random() * 140;
+                state.particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 40,
+                    life: 1.0,
+                    size: 3 + Math.random() * 4,
+                    color: i % 2 === 0 ? '#fde047' : color
+                });
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 9. UPDATE LOOP (Player, Elevator Physics, Collectibles)
+        // ---------------------------------------------------------------------
+        function update(dt) {
+            state.elapsed += dt;
+
+            // Drift clouds
+            for (const c of state.clouds) {
+                c.x += c.speed * dt;
+                if (c.x > 1600) c.x = -180;
+            }
+
+            // Update particles
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const p = state.particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 260 * dt;
+                p.life -= dt * 1.3;
+                if (p.life <= 0) state.particles.splice(i, 1);
+            }
+
+            const el = state.elevator;
+            const pl = state.player;
+            const pass = state.passenger;
+            const cabPassengerX = WORLD.ELEVATOR_LEFT_X + WORLD.ELEVATOR_WIDTH * 0.72;
+
+            // --- PERSISTENT NPC MOVEMENT & ELEVATOR BOARDING/EXITING ---
+            for (const npc of state.npcs) {
+                if (npc.phase === 'BOARDING') {
+                    npc.facing = 1;
+                    npc.x += 135 * dt;
+                    npc.walkCycle += dt * 10;
+                    if (npc.x >= cabPassengerX) {
+                        npc.x = cabPassengerX;
+                        npc.facing = -1;
+                        npc.phase = 'RIDING';
+                        startPassengerSmallTalk();
+                        // Continue elevator to the passenger's exit floor
+                        el.targetFloor = pass.exitFloor;
+                        el.status = 'CLOSING';
+                        sound.playDoorSlide();
+                    }
+                } else if (npc.phase === 'EXITING') {
+                    npc.facing = -1;
+                    npc.x -= 135 * dt;
+                    npc.walkCycle += dt * 10;
+
+                    if (el.status === 'PASSENGER_STOP') {
+                        // Intermediate stop: once they walk into the floor hallway, resume elevator & settle them in the room!
+                        if (npc.x <= WORLD.ELEVATOR_LEFT_X - 140) {
+                            npc.floor = pass.exitFloor;
+                            npc.x = npc.targetX;
+                            npc.homeX = npc.targetX;
+                            npc.phase = 'ROAMING';
+                            npc.facing = 1;
+                            clearActiveRideCompanion();
+                            el.targetFloor = el.finalTarget;
+                            el.status = 'CLOSING';
+                            sound.playDoorSlide();
+                        }
+                    } else {
+                        // Destination stop: watch them walk all the way out into the room and stay there!
+                        if (npc.x <= npc.targetX) {
+                            npc.x = npc.targetX;
+                            npc.homeX = npc.targetX;
+                            npc.phase = 'ROAMING';
+                            npc.facing = 1;
+                            clearActiveRideCompanion();
+                        }
+                    }
+                } else if (npc.phase === 'ROAMING') {
+                    // Gentle, natural strolling around their spot on whatever floor they are currently on
+                    npc.idleTimer -= dt;
+                    const distToTarget = npc.targetX - npc.x;
+                    if (Math.abs(distToTarget) > 3) {
+                        const stepDir = Math.sign(distToTarget);
+                        npc.facing = stepDir;
+                        npc.x += stepDir * 42 * dt;
+                        npc.walkCycle += dt * 6.5;
+                    } else {
+                        npc.walkCycle = 0;
+                        // Look toward the player if they are nearby on the same floor
+                        if (npc.floor === el.currentFloor && el.doorOpen > 0.5 && Math.abs(pl.x - npc.x) < 160) {
+                            npc.facing = pl.x >= npc.x ? 1 : -1;
+                        }
+                        if (npc.idleTimer <= 0) {
+                            npc.idleTimer = 2.4 + Math.random() * 3.2;
+                            const minRoomX = npc.floor === 1 ? WORLD.BUILDING_DOOR_X + 60 : WORLD.ROOM_LEFT_WALL + 55;
+                            const maxRoomX = WORLD.ELEVATOR_LEFT_X - 95;
+                            const offset = (Math.random() - 0.5) * 110;
+                            npc.targetX = Math.max(minRoomX, Math.min(maxRoomX, npc.homeX + offset));
+                        }
+                    }
+                }
+            }
+
+            // --- ELEVATOR STATE MACHINE ---
+            if (el.status === 'CLOSING') {
+                el.doorOpen = Math.max(0, el.doorOpen - dt * 1.35);
+                if (el.doorOpen <= 0) {
+                    el.status = 'MOVING';
+                    el.isIntermediateStop = false;
+                    el.velocity = 0;
+                    el.lastTickFloor = Math.round(el.posFloor);
+                    sound.startMuzak();
+                }
+            } else if (el.status === 'MOVING') {
+                const diff = el.targetFloor - el.posFloor;
+                const dir = Math.sign(diff);
+                const dist = Math.abs(diff);
+
+                // Realistic kinematic stopping distance: d = v^2 / (2a)
+                const stopDist = (el.velocity * el.velocity) / (2 * el.accel);
+
+                if (dist <= stopDist + 0.04) {
+                    // Decelerate smoothly toward destination floor
+                    el.velocity -= dir * el.accel * dt;
+                    if (Math.sign(el.velocity) !== dir) {
+                        el.velocity = dir * 0.15;
+                    }
+                } else {
+                    // Accelerate smoothly up to cruising speed
+                    el.velocity += dir * el.accel * dt;
+                    if (Math.abs(el.velocity) > el.maxSpeed) {
+                        el.velocity = dir * el.maxSpeed;
+                    }
+                }
+
+                el.posFloor += el.velocity * dt;
+
+                // Floor-passing soft tick
+                const rounded = Math.round(el.posFloor);
+                if (rounded !== el.lastTickFloor && rounded >= 1 && rounded <= 67) {
+                    el.lastTickFloor = rounded;
+                    sound.playFloorTick();
+                }
+
+                // Update continuous motor hum
+                sound.updateMotorHum(Math.abs(el.velocity) / el.maxSpeed);
+
+                // Check arrival
+                if (Math.abs(el.targetFloor - el.posFloor) < 0.025 || Math.sign(el.targetFloor - el.posFloor) !== dir) {
+                    el.posFloor = el.targetFloor;
+                    el.currentFloor = el.targetFloor;
+                    el.velocity = 0;
+                    el.isIntermediateStop = el.targetFloor !== el.finalTarget;
+                    el.status = 'OPENING';
+                    sound.stopMuzak();
+                    sound.stopMotorHum();
+                    sound.playDing();
+                    sound.playDoorSlide();
+                }
+            } else if (el.status === 'OPENING') {
+                el.doorOpen = Math.min(1, el.doorOpen + dt * 1.35);
+                if (el.doorOpen >= 1) {
+                    const activeNpc = pass.npc;
+                    if (activeNpc && activeNpc.phase === 'WAITING_TO_BOARD' && el.currentFloor === pass.boardFloor) {
+                        // Resident gets on at their floor!
+                        el.status = 'PASSENGER_STOP';
+                        activeNpc.phase = 'BOARDING';
+                        activeNpc.facing = 1;
+                        activeNpc.walkCycle = 0;
+                        showToast(activeNpc.emoji, `${activeNpc.name} got on at Floor ${el.currentFloor}!`, `Riding to Floor ${pass.exitFloor}`);
+                    } else if (activeNpc && activeNpc.phase === 'RIDING' && el.currentFloor === pass.exitFloor) {
+                        // Resident gets off at their destination floor and stays there!
+                        chatOverlay.classList.add('hidden');
+                        activeNpc.floor = el.currentFloor;
+                        activeNpc.targetX = getFloorHangoutX(el.currentFloor, activeNpc.id);
+                        activeNpc.phase = 'EXITING';
+                        activeNpc.facing = -1;
+                        activeNpc.walkCycle = 0;
+                        if (el.isIntermediateStop) {
+                            el.status = 'PASSENGER_STOP';
+                            showToast(activeNpc.emoji, `${activeNpc.name} got off at Floor ${el.currentFloor}!`, '"This is my stop—bye!"');
+                        } else {
+                            el.status = 'IDLE_OPEN';
+                            showToast(activeNpc.emoji, `${activeNpc.name} stepped out onto Floor ${el.currentFloor}!`, '"Have fun exploring!"');
+                        }
+                    } else {
+                        el.status = 'IDLE_OPEN';
+                    }
+                }
+            }
+
+            // --- PLAYER MOVEMENT ---
+            const canWalk = el.status === 'IDLE_OPEN' && !state.modalOpen;
+            pl.isMoving = false;
+
+            if (canWalk) {
+                let moveDir = 0;
+                if (state.input.left) moveDir -= 1;
+                if (state.input.right) moveDir += 1;
+
+                if (moveDir !== 0) {
+                    pl.isMoving = true;
+                    pl.facing = moveDir;
+                    pl.x += moveDir * pl.speed * dt;
+                    pl.walkCycle += dt * 11;
+                    pl.stepTimer += dt;
+                    if (pl.stepTimer >= 0.28) {
+                        pl.stepTimer = 0;
+                        sound.playStep();
+                    }
+                }
+
+                // World boundaries
+                const minX = el.currentFloor === 1 ? WORLD.OUTSIDE_START : WORLD.ROOM_LEFT_WALL + 24;
+                const maxX = WORLD.ELEVATOR_RIGHT_X - 24;
+                pl.x = Math.max(minX, Math.min(maxX, pl.x));
+            }
+
+            // Check if player is inside the elevator cab
+            pl.inElevator = pl.x >= WORLD.ELEVATOR_LEFT_X + 12 && pl.x <= WORLD.ELEVATOR_RIGHT_X - 12;
+
+            // Automatic lobby glass entrance doors on Floor 1
+            if (el.currentFloor === 1) {
+                const nearEntrance = Math.abs(pl.x - WORLD.BUILDING_DOOR_X) < 75;
+                const targetDoor = nearEntrance ? 1 : 0;
+                pl.outsideDoorOpen += (targetDoor - pl.outsideDoorOpen) * Math.min(1, dt * 8);
+            }
+
+            // Check collectible pickup on current floor
+            if (el.status === 'IDLE_OPEN' && !state.collected.has(el.currentFloor)) {
+                const itemX = getItemX(el.currentFloor);
+                if (Math.abs(pl.x - itemX) < 38) {
+                    state.collected.add(el.currentFloor);
+                    const fData = FLOORS[el.currentFloor - 1];
+                    sound.playPickup();
+                    const floorY = viewH * 0.78;
+                    spawnPickupParticles(itemX, floorY - 58, fData.accentColor);
+
+                    if (state.collected.size === 67) {
+                        showToast('🏆', 'ALL 67 ITEMS COLLECTED!', 'You conquered The 67 Tower!');
+                    } else {
+                        showToast(fData.emoji, `Got ${fData.itemName}!`, `Floor ${fData.num}: ${fData.desc}`);
+                    }
+                }
+            }
+
+            // Smooth camera follow
+            const targetCamX = pl.x - viewW * 0.5;
+            const minCamX = el.currentFloor === 1 ? 0 : 40;
+            const maxCamX = Math.max(minCamX, 1080 - viewW);
+            const clampedCamX = Math.max(minCamX, Math.min(maxCamX, targetCamX));
+            state.camera.x += (clampedCamX - state.camera.x) * Math.min(1, dt * 7);
+
+            updateHUD();
+        }
+
+        // ---------------------------------------------------------------------
+        // 10. RENDERING ENGINE (HTML5 Canvas)
+        // ---------------------------------------------------------------------
+        function getSkyGradient(floorPos) {
+            // Sky transitions realistically as you ascend 67 floors!
+            const grad = ctx.createLinearGradient(0, 0, 0, viewH);
+            if (floorPos < 25) {
+                grad.addColorStop(0, '#38bdf8');
+                grad.addColorStop(1, '#bae6fd');
+            } else if (floorPos < 48) {
+                grad.addColorStop(0, '#0284c7');
+                grad.addColorStop(1, '#7dd3fc');
+            } else if (floorPos < 61) {
+                // Golden sunset clouds
+                grad.addColorStop(0, '#312e81');
+                grad.addColorStop(0.55, '#c026d3');
+                grad.addColorStop(1, '#fb923c');
+            } else {
+                // High-altitude starry twilight / stratosphere
+                grad.addColorStop(0, '#020617');
+                grad.addColorStop(0.6, '#1e1b4b');
+                grad.addColorStop(1, '#312e81');
+            }
+            return grad;
+        }
+
+        function drawCloud(x, y, scale) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.scale(scale, scale);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 22, 0, Math.PI * 2);
+            ctx.arc(22, -6, 26, 0, Math.PI * 2);
+            ctx.arc(48, 0, 20, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawIntermediateHallway(floorNum, baseFloorY) {
+            // Cozy elevator hallway shown during quick passenger stops (keeps the room's secret theme & item hidden!)
+            const ceilingY = baseFloorY - WORLD.FLOOR_HEIGHT + 30;
+            ctx.save();
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, ceilingY, WORLD.ELEVATOR_LEFT_X, baseFloorY - ceilingY);
+
+            // Subtle wainscoting wall stripe
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(0, baseFloorY - 64, WORLD.ELEVATOR_LEFT_X, 64);
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(0, baseFloorY - 66, WORLD.ELEVATOR_LEFT_X, 4);
+
+            // Hallway floor
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, baseFloorY, WORLD.ELEVATOR_LEFT_X, 60);
+
+            // Floor number plaque in hallway
+            const plaqueX = WORLD.ELEVATOR_LEFT_X - 190;
+            const plaqueY = baseFloorY - 175;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.beginPath();
+            ctx.roundRect(plaqueX, plaqueY, 150, 48, 10);
+            ctx.fill();
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = 'bold 12px "JetBrains Mono", monospace';
+            ctx.fillText(`FLOOR ${formatFloor(floorNum)}`, plaqueX + 14, plaqueY + 20);
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = 'bold 12px "Inter", sans-serif';
+            ctx.fillText('Elevator Hallway', plaqueX + 14, plaqueY + 37);
+
+            // Overhead warm hallway sconce light
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(WORLD.ELEVATOR_LEFT_X - 115, baseFloorY - 210, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawPassenger(npc, x, floorY) {
+            if (!npc) return;
+
+            const isMovingHoriz = npc.phase === 'BOARDING' || npc.phase === 'EXITING' || (npc.phase === 'ROAMING' && Math.abs(npc.targetX - npc.x) > 3);
+            const walkSin = isMovingHoriz ? Math.sin(npc.walkCycle) : 0;
+            const bob = isMovingHoriz ? Math.abs(Math.cos(npc.walkCycle)) * 3.5 : Math.sin(state.elapsed * 3.2 + npc.id) * 1.4;
+
+            ctx.save();
+            ctx.translate(x, floorY);
+
+            // Ground shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 13, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Legs (animated when walking on/off or strolling on a floor)
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-4, -22 - bob);
+            ctx.lineTo(-4 - walkSin * 8.5, -2);
+            ctx.moveTo(4, -22 - bob);
+            ctx.lineTo(4 + walkSin * 8.5, -2);
+            ctx.stroke();
+
+            // Jacket
+            ctx.fillStyle = npc.jacket;
+            ctx.beginPath();
+            ctx.roundRect(-11, -48 - bob, 22, 28, 7);
+            ctx.fill();
+
+            // Arm (swings when walking, waves when chatting or greeting player)
+            ctx.strokeStyle = npc.jacket;
+            ctx.lineWidth = 4.5;
+            ctx.beginPath();
+            if (isMovingHoriz) {
+                ctx.moveTo(0, -42 - bob);
+                ctx.lineTo(walkSin * 9, -26 - bob);
+            } else {
+                const wave = Math.sin(state.elapsed * 6 + npc.id) * 4;
+                ctx.moveTo(-7, -42 - bob);
+                ctx.lineTo(-15, -34 - bob + wave);
+            }
+            ctx.stroke();
+
+            // Head
+            ctx.fillStyle = npc.skin;
+            ctx.beginPath();
+            ctx.arc(0, -59 - bob, 11, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Hat / Hair
+            ctx.fillStyle = npc.hat;
+            ctx.beginPath();
+            ctx.arc(0, -62 - bob, 11.5, Math.PI, Math.PI * 2);
+            ctx.fill();
+
+            // Eyes (look in facing direction)
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(npc.facing * 4.2, -59 - bob, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Name tag badge when out on a floor, or chat icon when riding in the elevator
+            if (npc.phase === 'RIDING') {
+                ctx.font = '14px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('💬', 0, -78 - bob);
+                ctx.textAlign = 'left';
+            } else {
+                ctx.font = 'bold 10px "Inter", sans-serif';
+                const label = `${npc.emoji} ${npc.name}`;
+                const tagW = ctx.measureText(label).width + 12;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+                ctx.beginPath();
+                ctx.roundRect(-tagW / 2, -92 - bob, tagW, 17, 6);
+                ctx.fill();
+                ctx.fillStyle = '#e2e8f0';
+                ctx.textAlign = 'center';
+                ctx.fillText(label, 0, -80 - bob);
+                ctx.textAlign = 'left';
+            }
+
+            ctx.restore();
+        }
+
+        function drawElevatorShaftWall(baseFloorY) {
+            const el = state.elevator;
+            const shaftCoverAlpha = 1 - el.doorOpen;
+            if (shaftCoverAlpha <= 0.01) return;
+
+            ctx.save();
+            ctx.globalAlpha = shaftCoverAlpha;
+
+            // Concrete elevator shaft wall blocking view of all other floors!
+            const wallGrad = ctx.createLinearGradient(0, 0, WORLD.ELEVATOR_LEFT_X, 0);
+            wallGrad.addColorStop(0, '#0f172a');
+            wallGrad.addColorStop(0.7, '#1e293b');
+            wallGrad.addColorStop(1, '#090d16');
+            ctx.fillStyle = wallGrad;
+            ctx.fillRect(-200, -200, WORLD.ELEVATOR_LEFT_X + 200, viewH + 400);
+
+            // Scrolling concrete floor beams & stenciled floor numbers so you feel the motion without seeing inside rooms
+            const centerFloor = Math.round(el.posFloor);
+            for (let f = centerFloor - 2; f <= centerFloor + 2; f++) {
+                if (f < 1 || f > 67) continue;
+                const offsetFloors = el.posFloor - f;
+                const drawY = baseFloorY + offsetFloors * WORLD.FLOOR_HEIGHT;
+
+                // Horizontal steel floor divider beam
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(-200, drawY - 8, WORLD.ELEVATOR_LEFT_X + 200, 16);
+                ctx.fillStyle = '#475569';
+                ctx.fillRect(-200, drawY - 8, WORLD.ELEVATOR_LEFT_X + 200, 3);
+
+                // Closed steel landing doors on the shaft side
+                ctx.fillStyle = '#1e293b';
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 3;
+                ctx.fillRect(WORLD.ELEVATOR_LEFT_X - 180, drawY - 165, 130, 157);
+                ctx.strokeRect(WORLD.ELEVATOR_LEFT_X - 180, drawY - 165, 130, 157);
+
+                // Stenciled floor number painted on the concrete shaft wall
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+                ctx.font = 'bold 46px "JetBrains Mono", monospace';
+                ctx.fillText(`FL ${formatFloor(f)}`, WORLD.ELEVATOR_LEFT_X - 360, drawY - 72);
+            }
+
+            // Vertical guide rail running down the shaft
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(WORLD.ELEVATOR_LEFT_X - 14, -200, 6, viewH + 400);
+
+            ctx.restore();
+        }
+
+        function drawElevatorCab(floorY) {
+            const el = state.elevator;
+            const cabX = WORLD.ELEVATOR_LEFT_X;
+            const cabW = WORLD.ELEVATOR_WIDTH;
+            const cabH = 165;
+            const cabTop = floorY - cabH;
+
+            // Elevator Shaft Background (dark metallic shaft stretching vertically)
+            ctx.fillStyle = '#090d16';
+            ctx.fillRect(cabX - 8, -200, cabW + 16, viewH + 400);
+
+            // Elevator Steel Cables above cab
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cabX + cabW * 0.35, -200);
+            ctx.lineTo(cabX + cabW * 0.35, cabTop);
+            ctx.moveTo(cabX + cabW * 0.65, -200);
+            ctx.lineTo(cabX + cabW * 0.65, cabTop);
+            ctx.stroke();
+
+            // Cab Interior Back Wall (warm brushed brass/wood)
+            const cabGrad = ctx.createLinearGradient(cabX, cabTop, cabX, floorY);
+            cabGrad.addColorStop(0, '#334155');
+            cabGrad.addColorStop(1, '#1e293b');
+            ctx.fillStyle = cabGrad;
+            ctx.fillRect(cabX, cabTop, cabW, cabH);
+
+            // Warm overhead elevator ceiling light
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(cabX + 34, cabTop + 4, cabW - 68, 6);
+            const lightCone = ctx.createLinearGradient(cabX, cabTop + 10, cabX, floorY);
+            lightCone.addColorStop(0, 'rgba(254, 240, 138, 0.18)');
+            lightCone.addColorStop(1, 'rgba(254, 240, 138, 0.0)');
+            ctx.fillStyle = lightCone;
+            ctx.fillRect(cabX + 8, cabTop + 10, cabW - 16, cabH - 10);
+
+            // Interior Handrail
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillRect(cabX + 10, floorY - 52, cabW - 20, 4);
+
+            // Interior Mini Button Panel graphic on right wall
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(cabX + cabW - 22, floorY - 82, 12, 34);
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(cabX + cabW - 18, floorY - 76, 4, 4);
+
+            // Draw Player INSIDE cab if they are in the elevator
+            if (state.player.inElevator) {
+                drawPlayer(state.player.x, floorY);
+            }
+
+            // Draw Friendly Passenger inside the cab when riding together!
+            if (state.passenger.npc && state.passenger.npc.phase === 'RIDING') {
+                drawPassenger(state.passenger.npc, state.passenger.npc.x, floorY);
+            }
+
+            // Keep the front elevator doors open (cutaway view) so you can always see everyone inside talking!
+            // Draw subtle retracted door edges on the sides, plus a thin safety gate on the left shaft edge while moving.
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+            ctx.fillRect(cabX + 2, cabTop + 2, 7, cabH - 4);
+            ctx.fillRect(cabX + cabW - 9, cabTop + 2, 7, cabH - 4);
+
+            const closedRatio = 1 - el.doorOpen;
+            if (closedRatio > 0.02) {
+                // Thin side landing barrier between the cab and the scrolling shaft on the left
+                ctx.fillStyle = '#64748b';
+                ctx.fillRect(cabX - 4, cabTop, 6, cabH * closedRatio);
+            }
+
+            // Elevator Cab Outer Frame
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 5;
+            ctx.strokeRect(cabX, cabTop, cabW, cabH);
+
+            // Digital LED Floor Indicator above the elevator
+            ctx.fillStyle = '#020617';
+            ctx.beginPath();
+            ctx.roundRect(cabX + cabW / 2 - 36, cabTop - 32, 72, 24, 6);
+            ctx.fill();
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            const dispFloor = Math.max(1, Math.min(67, Math.round(el.posFloor)));
+            const arrow = el.status === 'MOVING' ? (el.targetFloor > el.posFloor ? '▲' : '▼') : '•';
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = 'bold 13px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${arrow} ${formatFloor(dispFloor)}`, cabX + cabW / 2, cabTop - 15);
+            ctx.textAlign = 'left';
+
+            // Contextual prompt bubble above cab when player steps inside
+            if (state.player.inElevator && el.status === 'IDLE_OPEN') {
+                const bob = Math.sin(state.elapsed * 4) * 3;
+                ctx.fillStyle = 'rgba(245, 158, 11, 0.95)';
+                ctx.beginPath();
+                ctx.roundRect(cabX + cabW / 2 - 66, cabTop - 64 + bob, 132, 24, 12);
+                ctx.fill();
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 11px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('Press E / Choose Floor', cabX + cabW / 2, cabTop - 48 + bob);
+                ctx.textAlign = 'left';
+            }
+        }
+
+        function drawPlayer(x, floorY) {
+            const pl = state.player;
+            const walkSin = pl.isMoving ? Math.sin(pl.walkCycle) : 0;
+            const bob = pl.isMoving ? Math.abs(Math.cos(pl.walkCycle)) * 3.5 : Math.sin(state.elapsed * 3) * 1.2;
+
+            ctx.save();
+            ctx.translate(x, floorY);
+
+            // Ground shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 14, 4.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Backpack behind player
+            ctx.fillStyle = '#d97706';
+            ctx.beginPath();
+            ctx.roundRect(pl.facing > 0 ? -15 : 5, -44 - bob, 10, 20, 4);
+            ctx.fill();
+
+            // Legs
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-4, -22 - bob);
+            ctx.lineTo(-4 - walkSin * 9, -2);
+            ctx.moveTo(4, -22 - bob);
+            ctx.lineTo(4 + walkSin * 9, -2);
+            ctx.stroke();
+
+            // Hoodie / Torso
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.roundRect(-11, -48 - bob, 22, 28, 7);
+            ctx.fill();
+
+            // Swinging Arm
+            ctx.strokeStyle = '#0284c7';
+            ctx.lineWidth = 4.5;
+            ctx.beginPath();
+            ctx.moveTo(0, -42 - bob);
+            ctx.lineTo(walkSin * 10, -26 - bob);
+            ctx.stroke();
+
+            // Head
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(0, -59 - bob, 11, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Hair / Cap
+            ctx.fillStyle = '#7c2d12';
+            ctx.beginPath();
+            ctx.arc(0, -62 - bob, 11.5, Math.PI, Math.PI * 2);
+            ctx.fill();
+
+            // Eyes
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(pl.facing * 4.2, -59 - bob, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawFloorDecor(f, baseFloorY) {
+            const leftX = f.num === 1 ? WORLD.BUILDING_DOOR_X + 20 : WORLD.ROOM_LEFT_WALL + 20;
+            ctx.save();
+
+            // Floor 1 Grand Lobby Reception Desk & Potted Plants
+            if (f.num === 1) {
+                ctx.fillStyle = '#475569';
+                ctx.beginPath();
+                ctx.roundRect(560, baseFloorY - 46, 115, 46, 6);
+                ctx.fill();
+                ctx.fillStyle = f.accentColor;
+                ctx.fillRect(556, baseFloorY - 50, 123, 6);
+
+                // Lobby Welcome Sign
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 10px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('RECEPTION', 617, baseFloorY - 22);
+                ctx.textAlign = 'left';
+
+                // Potted plant by entrance
+                ctx.fillStyle = '#92400e';
+                ctx.fillRect(485, baseFloorY - 26, 22, 26);
+                ctx.fillStyle = '#22c55e';
+                ctx.beginPath();
+                ctx.arc(496, baseFloorY - 38, 16, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+                return;
+            }
+
+            // Panoramic window on upper floors
+            const winX = leftX + 24;
+            const winY = baseFloorY - 190;
+            const winW = 190;
+            const winH = 105;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(winX, winY, winW, winH, 8);
+            ctx.clip();
+            ctx.fillStyle = getSkyGradient(f.num);
+            ctx.fillRect(winX, winY, winW, winH);
+
+            // Stars on high floors
+            if (f.num >= 58) {
+                ctx.fillStyle = '#fef08a';
+                for (let s = 0; s < 12; s++) {
+                    const sx = winX + ((s * 53 + f.num * 17) % winW);
+                    const sy = winY + ((s * 29 + f.num * 11) % (winH - 20));
+                    ctx.fillRect(sx, sy, 2, 2);
+                }
+            }
+
+            // Drifting clouds visible through window
+            for (const c of state.clouds) {
+                const cx = winX + ((c.x * 0.35) % (winW + 90)) - 45;
+                const cy = winY + 25 + ((c.y * 0.45) % 55);
+                drawCloud(cx, cy, c.scale * 0.42);
+            }
+            ctx.restore();
+
+            // Window Frame
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.roundRect(winX, winY, winW, winH, 8);
+            ctx.stroke();
+
+            // Thematic room props based on decor type
+            if (f.decor === 'cafe') {
+                // Cozy table & chairs
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(leftX + 270, baseFloorY - 40, 74, 8);
+                ctx.fillRect(leftX + 303, baseFloorY - 32, 8, 32);
+                ctx.fillStyle = f.accentColor;
+                ctx.fillRect(leftX + 246, baseFloorY - 26, 18, 26);
+                ctx.fillRect(leftX + 350, baseFloorY - 26, 18, 26);
+            } else if (f.decor === 'nature') {
+                // Indoor tree planters
+                for (let i = 0; i < 2; i++) {
+                    const px = leftX + 260 + i * 115;
+                    ctx.fillStyle = '#9a3412';
+                    ctx.fillRect(px, baseFloorY - 28, 26, 28);
+                    ctx.fillStyle = '#22c55e';
+                    ctx.beginPath();
+                    ctx.arc(px + 13, baseFloorY - 44, 20, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (f.decor === 'arcade') {
+                // Retro arcade cabinets
+                for (let i = 0; i < 2; i++) {
+                    const ax = leftX + 265 + i * 95;
+                    ctx.fillStyle = '#312e81';
+                    ctx.beginPath();
+                    ctx.roundRect(ax, baseFloorY - 82, 42, 82, 6);
+                    ctx.fill();
+                    ctx.fillStyle = f.accentColor;
+                    ctx.fillRect(ax + 7, baseFloorY - 68, 28, 24);
+                }
+            } else if (f.decor === 'library') {
+                // Bookshelf
+                ctx.fillStyle = '#451a03';
+                ctx.fillRect(leftX + 275, baseFloorY - 105, 110, 105);
+                const bookColors = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#a855f7'];
+                for (let row = 0; row < 3; row++) {
+                    for (let b = 0; b < 7; b++) {
+                        ctx.fillStyle = bookColors[(row + b + f.num) % bookColors.length];
+                        ctx.fillRect(leftX + 283 + b * 14, baseFloorY - 95 + row * 32, 10, 22);
+                    }
+                }
+            } else {
+                // Display pedestal & wall art
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+                ctx.beginPath();
+                ctx.roundRect(leftX + 275, baseFloorY - 150, 96, 62, 8);
+                ctx.fill();
+                ctx.strokeStyle = f.accentColor;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+                ctx.fillRect(leftX + 300, baseFloorY - 42, 48, 42);
+            }
+
+            ctx.restore();
+        }
+
+        function drawFloorScene(floorNum, baseFloorY) {
+            const f = FLOORS[floorNum - 1];
+            const ceilingY = baseFloorY - WORLD.FLOOR_HEIGHT + 30;
+
+            ctx.save();
+
+            // Floor 1 has the outside street on the left of the building!
+            if (floorNum === 1) {
+                // Sky outside
+                ctx.fillStyle = getSkyGradient(1);
+                ctx.fillRect(-100, -200, WORLD.BUILDING_DOOR_X + 100, baseFloorY + 200);
+
+                // Drifting outside clouds
+                for (const c of state.clouds) {
+                    drawCloud(c.x * 0.45, Math.min(c.y, baseFloorY - 130), c.scale * 0.7);
+                }
+
+                // Sidewalk & grass strip
+                ctx.fillStyle = '#475569';
+                ctx.fillRect(-100, baseFloorY, WORLD.BUILDING_DOOR_X + 100, 80);
+                ctx.fillStyle = '#64748b';
+                ctx.fillRect(-100, baseFloorY, WORLD.BUILDING_DOOR_X + 100, 8);
+
+                // Street lamp outside
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(210, baseFloorY - 130, 7, 130);
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.arc(213.5, baseFloorY - 134, 10, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Building exterior facade & "THE 67 TOWER" sign
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(WORLD.BUILDING_DOOR_X - 18, -200, 28, baseFloorY + 200);
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.roundRect(WORLD.BUILDING_DOOR_X - 135, baseFloorY - 195, 135, 36, 8);
+                ctx.fill();
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.fillStyle = '#fbbf24';
+                ctx.font = 'bold 13px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('THE 67 TOWER', WORLD.BUILDING_DOOR_X - 67, baseFloorY - 172);
+                ctx.textAlign = 'left';
+
+                // Lobby interior background (right of entrance)
+                ctx.fillStyle = f.wallColor;
+                ctx.fillRect(WORLD.BUILDING_DOOR_X, ceilingY, WORLD.ELEVATOR_LEFT_X - WORLD.BUILDING_DOOR_X, baseFloorY - ceilingY);
+                ctx.fillStyle = f.floorColor;
+                ctx.fillRect(WORLD.BUILDING_DOOR_X, baseFloorY, WORLD.ELEVATOR_LEFT_X - WORLD.BUILDING_DOOR_X, 80);
+
+                // Automatic sliding glass entrance door
+                const doorGap = state.player.outsideDoorOpen * 45;
+                ctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 3;
+                ctx.fillRect(WORLD.BUILDING_DOOR_X - 6, baseFloorY - 125 - doorGap, 12, 125 - doorGap * 0.5);
+                ctx.strokeRect(WORLD.BUILDING_DOOR_X - 6, baseFloorY - 125 - doorGap, 12, 125 - doorGap * 0.5);
+            } else {
+                // Upper floor interior walls & floor
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(0, ceilingY, WORLD.ROOM_LEFT_WALL, baseFloorY - ceilingY + 80);
+
+                ctx.fillStyle = f.wallColor;
+                ctx.fillRect(WORLD.ROOM_LEFT_WALL, ceilingY, WORLD.ELEVATOR_LEFT_X - WORLD.ROOM_LEFT_WALL, baseFloorY - ceilingY);
+
+                // Baseboard accent
+                ctx.fillStyle = f.accentColor;
+                ctx.globalAlpha = 0.25;
+                ctx.fillRect(WORLD.ROOM_LEFT_WALL, baseFloorY - 14, WORLD.ELEVATOR_LEFT_X - WORLD.ROOM_LEFT_WALL, 14);
+                ctx.globalAlpha = 1;
+
+                // Room floor
+                ctx.fillStyle = f.floorColor;
+                ctx.fillRect(WORLD.ROOM_LEFT_WALL, baseFloorY, WORLD.ELEVATOR_LEFT_X - WORLD.ROOM_LEFT_WALL, 80);
+            }
+
+            // Room Decor & Windows
+            drawFloorDecor(f, baseFloorY);
+
+            // Floor Name Plaque near elevator
+            const plaqueX = WORLD.ELEVATOR_LEFT_X - 210;
+            const plaqueY = baseFloorY - 175;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.beginPath();
+            ctx.roundRect(plaqueX, plaqueY, 180, 48, 10);
+            ctx.fill();
+            ctx.strokeStyle = f.accentColor;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = f.accentColor;
+            ctx.font = 'bold 11px "JetBrains Mono", monospace';
+            ctx.fillText(`FLOOR ${formatFloor(f.num)}`, plaqueX + 12, plaqueY + 19);
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = 'bold 12px "Inter", sans-serif';
+            ctx.fillText(f.name, plaqueX + 12, plaqueY + 37);
+
+            // Collectible Floating Item (if not yet collected!)
+            if (!state.collected.has(f.num)) {
+                const itemX = getItemX(f.num);
+                const floatY = baseFloorY - 62 + Math.sin(state.elapsed * 4) * 6;
+
+                // Glowing aura
+                const glow = ctx.createRadialGradient(itemX, floatY, 4, itemX, floatY, 28);
+                glow.addColorStop(0, f.accentColor);
+                glow.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = glow;
+                ctx.beginPath();
+                ctx.arc(itemX, floatY, 28, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Item Emoji
+                ctx.font = '28px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(f.emoji, itemX, floatY);
+
+                // Item Name Label
+                ctx.font = 'bold 11px "Inter", sans-serif';
+                ctx.fillStyle = '#fef08a';
+                ctx.fillText(f.itemName, itemX, floatY - 26);
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'alphabetic';
+            }
+
+            ctx.restore();
+        }
+
+        function render() {
+            const el = state.elevator;
+            const baseFloorY = viewH * 0.78;
+
+            // Clear background
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, viewW, viewH);
+
+            ctx.save();
+            ctx.translate(-state.camera.x, 0);
+
+            // Only draw the current floor's room (or hallway on a passenger stop) when the landing is open
+            if (el.doorOpen > 0.02) {
+                const floorToShow = Math.max(1, Math.min(67, el.currentFloor));
+                const offsetFloors = el.posFloor - floorToShow;
+                const drawY = baseFloorY + offsetFloors * WORLD.FLOOR_HEIGHT;
+                if (el.isIntermediateStop) {
+                    drawIntermediateHallway(floorToShow, drawY);
+                } else {
+                    drawFloorScene(floorToShow, drawY);
+                }
+
+                // Draw all persistent tower residents currently on this floor!
+                for (const npc of state.npcs) {
+                    if (npc.floor === floorToShow && npc.phase !== 'RIDING') {
+                        drawPassenger(npc, npc.x, drawY);
+                    }
+                }
+            }
+
+            // Draw concrete elevator shaft wall over the rooms whenever the elevator is moving!
+            drawElevatorShaftWall(baseFloorY);
+
+            // Draw the Elevator Cab (stays anchored at baseFloorY with open front view!)
+            drawElevatorCab(baseFloorY);
+
+            // Draw Player OUTSIDE the elevator cab
+            if (!state.player.inElevator) {
+                drawPlayer(state.player.x, baseFloorY);
+            }
+
+            // Draw celebratory pickup particles
+            for (const p of state.particles) {
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            ctx.restore();
+        }
+
+        // ---------------------------------------------------------------------
+        // 11. MAIN GAME LOOP
+        // ---------------------------------------------------------------------
+        function gameLoop(timestamp) {
+            if (!state.lastTime) state.lastTime = timestamp;
+            const dt = Math.min(0.05, (timestamp - state.lastTime) / 1000);
+            state.lastTime = timestamp;
+
+            update(dt);
+            render();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Start cleanly after window loads
+        window.onload = function () {
+            resizeCanvas();
+            updateHUD();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>

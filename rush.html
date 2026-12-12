@@ -1,0 +1,2007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>67 Rush Arcade</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    /* Custom Game Typography & Arcade Aesthetics */
+    :root {
+      --bg-top: #090d1e;
+      --bg-bottom: #181038;
+      --neon-cyan: #22d3ee;
+      --neon-pink: #f43f5e;
+      --neon-gold: #facc15;
+      --neon-purple: #a855f7;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at top, #1d1447 0%, #090d1e 70%);
+      font-family: 'Space Grotesk', sans-serif;
+      color: #f8fafc;
+    }
+
+    .font-arcade {
+      font-family: 'Fredoka', sans-serif;
+    }
+
+    /* Responsive game wrapper sized cleanly to its container/embed frame */
+    #app-shell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100dvh;
+      min-height: 100%;
+      overflow: hidden;
+      padding: 0.45rem;
+      gap: 0.5rem;
+    }
+
+    @media (min-width: 768px) {
+      #app-shell {
+        padding: 0.85rem 1.25rem;
+        gap: 0.7rem;
+      }
+    }
+
+    /* Compact mode for short tablet/landscape viewports so controls & canvas never clip */
+    @media (max-height: 520px) {
+      #app-shell {
+        padding: 0.35rem 0.65rem;
+        gap: 0.35rem;
+      }
+      #game-frame {
+        min-height: 140px;
+        border-radius: 0.9rem;
+      }
+      .arcade-btn {
+        padding-top: 0.5rem !important;
+        padding-bottom: 0.5rem !important;
+      }
+    }
+
+    /* Canvas Container with Neon Frame */
+    #game-frame {
+      position: relative;
+      width: 100%;
+      max-width: 1120px;
+      flex: 1 1 auto;
+      min-height: 180px;
+      border-radius: 1.25rem;
+      overflow: hidden;
+      border: 2px solid rgba(168, 85, 247, 0.45);
+      box-shadow:
+        0 0 30px rgba(34, 211, 238, 0.14),
+        0 20px 50px rgba(0, 0, 0, 0.65),
+        inset 0 0 24px rgba(15, 23, 42, 0.8);
+      background: #0b1026;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Tactile Arcade Buttons outside canvas */
+    .arcade-btn {
+      font-family: 'Fredoka', sans-serif;
+      position: relative;
+      border-radius: 9999px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.15s ease, filter 0.15s ease;
+      cursor: pointer;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .arcade-btn:hover {
+      transform: translateY(-2px) scale(1.02);
+      filter: brightness(1.08);
+    }
+
+    .arcade-btn:active {
+      transform: translateY(2px) scale(0.97);
+    }
+
+    .btn-cyan {
+      background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+      box-shadow: 0 5px 0 #0369a1, 0 10px 20px rgba(14, 165, 233, 0.35);
+      color: #ffffff;
+    }
+
+    .btn-cyan:active {
+      box-shadow: 0 1px 0 #0369a1, 0 4px 10px rgba(14, 165, 233, 0.25);
+    }
+
+    .btn-gold {
+      background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+      box-shadow: 0 5px 0 #a16207, 0 10px 22px rgba(234, 179, 8, 0.38);
+      color: #1e1b4b;
+    }
+
+    .btn-gold:active {
+      box-shadow: 0 1px 0 #a16207, 0 4px 10px rgba(234, 179, 8, 0.25);
+    }
+
+    .btn-rose {
+      background: linear-gradient(180deg, #fb7185 0%, #e11d48 100%);
+      box-shadow: 0 5px 0 #9f1239, 0 10px 20px rgba(225, 29, 72, 0.35);
+      color: #ffffff;
+    }
+
+    .btn-rose:active {
+      box-shadow: 0 1px 0 #9f1239, 0 4px 10px rgba(225, 29, 72, 0.25);
+    }
+
+    .btn-slate {
+      background: linear-gradient(180deg, #475569 0%, #1e293b 100%);
+      box-shadow: 0 5px 0 #0f172a, 0 10px 18px rgba(15, 23, 42, 0.45);
+      color: #f8fafc;
+    }
+
+    .btn-slate:active {
+      box-shadow: 0 1px 0 #0f172a, 0 4px 8px rgba(15, 23, 42, 0.3);
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 15px rgba(250, 204, 21, 0.35); }
+      50% { box-shadow: 0 0 28px rgba(250, 204, 21, 0.7); }
+    }
+
+    .pulse-gold {
+      animation: pulseGlow 2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body>
+  <div id="app-shell">
+    <!-- Top HUD & Control Bar -->
+    <header class="w-full max-w-[1120px] flex flex-wrap items-center justify-between gap-2 sm:gap-4 px-1">
+      <!-- Brand Title -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-amber-300 via-yellow-400 to-orange-500 flex items-center justify-center font-arcade font-bold text-slate-950 text-lg sm:text-xl shadow-lg shadow-amber-500/30 border border-white/40">
+          67
+        </div>
+        <div>
+          <h1 class="font-arcade text-lg sm:text-2xl font-bold tracking-tight leading-none text-white">
+            67 RUSH
+          </h1>
+          <p class="text-[11px] sm:text-xs text-cyan-300/85 font-medium">
+            Grab 67s • Dodge Bad Guys • Double Jump
+          </p>
+        </div>
+      </div>
+
+      <!-- Live Stats Pills -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="px-3 py-1.5 rounded-2xl bg-slate-900/85 border border-amber-400/30 flex items-center gap-2 shadow-inner">
+          <span class="text-xs uppercase tracking-wider text-amber-300 font-bold">67s</span>
+          <span id="hud-67s" class="font-arcade text-base sm:text-xl font-bold text-amber-400">0</span>
+        </div>
+
+        <div class="px-3 py-1.5 rounded-2xl bg-slate-900/85 border border-cyan-400/30 flex items-center gap-2 shadow-inner">
+          <span class="text-xs uppercase tracking-wider text-cyan-300 font-bold">Score</span>
+          <span id="hud-score" class="font-arcade text-base sm:text-xl font-bold text-white">0</span>
+        </div>
+
+        <div class="hidden sm:flex px-3 py-1.5 rounded-2xl bg-slate-900/85 border border-purple-400/30 items-center gap-2 shadow-inner">
+          <span class="text-xs uppercase tracking-wider text-purple-300 font-bold">Best</span>
+          <span id="hud-best" class="font-arcade text-base sm:text-xl font-bold text-purple-300">0</span>
+        </div>
+
+        <div id="hud-hearts" class="flex items-center gap-1 px-2.5 py-1.5 rounded-2xl bg-slate-900/85 border border-rose-500/30" aria-label="Lives">
+          <!-- Hearts rendered dynamically -->
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Game Canvas Container -->
+    <main id="game-frame">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Start / Pause / Game Over Overlay Card -->
+      <div id="overlay-screen" class="absolute inset-0 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm transition-opacity duration-200 z-10">
+        <div class="w-full max-w-md rounded-3xl bg-slate-900/95 border border-purple-400/35 p-6 sm:p-7 text-center shadow-2xl">
+          <div id="overlay-badge" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-400/15 text-amber-300 border border-amber-400/30 mb-3">
+            Side-Scrolling Arcade
+          </div>
+
+          <h2 id="overlay-title" class="font-arcade text-3xl sm:text-4xl font-bold text-white mb-2">
+            67 RUSH!
+          </h2>
+
+          <p id="overlay-desc" class="text-sm sm:text-base text-slate-300 mb-5 leading-relaxed">
+            Sprint through the neon skyline, leap over floating platforms, scoop up <span class="text-amber-300 font-bold">67</span> tokens for big combos, and dodge the <span class="text-rose-400 font-bold">Bad Guys</span>!
+          </p>
+
+          <!-- Final Run Summary (Shown on Game Over) -->
+          <div id="gameover-stats" class="hidden grid-cols-3 gap-2.5 mb-5 p-3 rounded-2xl bg-slate-950/80 border border-slate-800">
+            <div>
+              <div class="text-[11px] uppercase text-slate-400 font-semibold">Score</div>
+              <div id="final-score" class="font-arcade text-xl font-bold text-cyan-300">0</div>
+            </div>
+            <div>
+              <div class="text-[11px] uppercase text-slate-400 font-semibold">67s Grabbed</div>
+              <div id="final-67s" class="font-arcade text-xl font-bold text-amber-400">0</div>
+            </div>
+            <div>
+              <div class="text-[11px] uppercase text-slate-400 font-semibold">High Score</div>
+              <div id="final-best" class="font-arcade text-xl font-bold text-purple-300">0</div>
+            </div>
+          </div>
+
+          <!-- Controls Hint -->
+          <div class="rounded-2xl bg-slate-950/70 border border-white/10 px-4 py-3 mb-6 text-xs sm:text-sm text-slate-300 flex flex-col gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400 font-medium">Jump / Double Jump</span>
+              <span class="font-bold text-cyan-300">Space • W • ↑ • Tap</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400 font-medium">Fast Fall / Drop</span>
+              <span class="font-bold text-purple-300">S • ↓ • Swipe Down</span>
+            </div>
+          </div>
+
+          <button id="primary-action-btn" class="arcade-btn btn-gold pulse-gold w-full py-3.5 px-6 text-lg sm:text-xl">
+            START RUN
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Action Controls Row (Outside Canvas) -->
+    <footer class="w-full max-w-[1120px] flex items-center justify-center gap-3 sm:gap-4 px-1">
+      <button id="jump-btn" class="arcade-btn btn-cyan flex-1 max-w-[220px] py-3 px-5 text-base sm:text-lg flex items-center justify-center gap-2">
+        <span>JUMP</span>
+        <span class="text-xs bg-slate-950/30 px-2 py-0.5 rounded-full font-semibold">2x</span>
+      </button>
+
+      <button id="drop-btn" class="arcade-btn btn-slate py-3 px-4 sm:px-5 text-sm sm:text-base flex items-center justify-center gap-1.5">
+        <span>FAST DROP</span>
+      </button>
+
+      <button id="pause-btn" class="arcade-btn btn-slate py-3 px-4 sm:px-5 text-sm sm:text-base flex items-center justify-center gap-1.5" aria-label="Pause or Resume">
+        <span id="pause-label">PAUSE</span>
+      </button>
+
+      <button id="sound-btn" class="arcade-btn btn-rose py-3 px-4 sm:px-5 text-sm sm:text-base flex items-center justify-center gap-1.5" aria-label="Toggle Sound">
+        <span id="sound-label">SFX: ON</span>
+      </button>
+    </footer>
+  </div>
+
+  <script>
+    /**
+     * 67 RUSH ARCADE - Side-Scrolling Platform Runner
+     * ---------------------------------------------
+     * Architecture & State Overview:
+     * 1. AudioEngine: Procedural Web Audio API synthesizer (no external audio files)
+     *    for jump whooshes, crisp "67" pickup chimes that pitch up with combo streaks,
+     *    bad guy hit buzzes, shield/boost cues, and game over stingers.
+     * 2. Responsive Canvas & World Scaling: Dynamically sizes canvas to #game-frame on
+     *    load and resize, converting a normalized virtual vertical/horizontal coordinate
+     *    system cleanly so physics feel consistent on phones, tablets, and desktops.
+     * 3. Entities & Gameplay Loop:
+     *    - Player: Side-scrolling runner with squash/stretch animation, running leg cycle,
+     *      double-jump mid-air flip, fast-fall slam, invulnerability blink frames, and
+     *      optional temporary "67 OVERDRIVE" magnet aura when chaining 67 pickups.
+     *    - Platforms: Ground floor + elevated floating neon ledges with safe landing logic.
+     *    - 67 Tokens: Glowing golden/cyan "67" badges arranged in inviting jump arcs
+     *      and platform lines; collecting them increments 67 count, builds combo streak,
+     *      and awards bonus points.
+     *    - Bad Guys: Distinct enemy archetypes—Grumpy Ground Bots, Hovering Glitches,
+     *      and Dashers—with telegraphed eyes/spikes and forgiving hitboxes.
+     *    - Particles & Floating Combat/Score Popups: Spark bursts, shockwave rings,
+     *      and "+67!" / "COMBO x4!" floating labels.
+     */
+
+    // =========================================================================
+    // 1. PROCEDURAL SOUND ENGINE (Web Audio API)
+    // =========================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+
+      unlock() {
+        if (!this.enabled) return;
+        try {
+          if (!this.ctx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (AudioContext) {
+              this.ctx = new AudioContext();
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+        } catch (err) {
+          // Audio context blocked or unsupported; fail gracefully
+        }
+      }
+
+      toggle() {
+        this.enabled = !this.enabled;
+        if (this.enabled) {
+          this.unlock();
+          this.playClick();
+        }
+        return this.enabled;
+      }
+
+      playClick() {
+        if (!this.enabled) return;
+        this.unlock();
+        if (!this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(780, now + 0.06);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.075);
+        } catch (e) {}
+      }
+
+      playJump(isDoubleJump = false) {
+        if (!this.enabled) return;
+        this.unlock();
+        if (!this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = isDoubleJump ? 'sine' : 'triangle';
+          const startFreq = isDoubleJump ? 360 : 220;
+          const endFreq = isDoubleJump ? 760 : 510;
+          osc.frequency.setValueAtTime(startFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.14);
+
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        } catch (e) {}
+      }
+
+      playFastDrop() {
+        if (!this.enabled) return;
+        this.unlock();
+        if (!this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(420, now);
+          osc.frequency.exponentialRampToValueAtTime(120, now + 0.12);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.135);
+        } catch (e) {}
+      }
+
+      playCollect67(combo = 1) {
+        if (!this.enabled) return;
+        this.unlock();
+        if (!this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          // Pitch rises smoothly with combo up to a musical cap
+          const semitoneBoost = Math.min(combo - 1, 14);
+          const ratio = Math.pow(2, semitoneBoost / 12);
+
+          // Two-note bright arcade chime ("6" -> "7" sparkle)
+          const notes = [587.33 * ratio, 880 * ratio];
+          notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = idx === 0 ? 'triangle' : 'sine';
+            const start = now + idx * 0.045;
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.16, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.19);
+          });
+        } catch (e) {}
+      }
+
+      playHit() {
+        if (!this.enabled) return;
+        this.unlock();
+        if (!this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.linearRampToValueAtTime(72, now + 0.24);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        } catch (e) {}
+      }
+
+      playGameOver() {
+        if (!this.enabled) return;
+        this.unlock();
+        if (!this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const freqs = [392.0, 349.23, 311.13, 261.63];
+          freqs.forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            const t = now + i * 0.11;
+            osc.frequency.setValueAtTime(f, t);
+            gain.gain.setValueAtTime(0.16, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.23);
+          });
+        } catch (e) {}
+      }
+    }
+
+    // =========================================================================
+    // 2. DOM REFERENCES & STORAGE HELPERS
+    // =========================================================================
+    const BEST_SCORE_KEY = 'sixty_seven_rush_best_v1';
+
+    function loadBestScore() {
+      try {
+        const val = parseInt(localStorage.getItem(BEST_SCORE_KEY) || '0', 10);
+        return Number.isFinite(val) && val > 0 ? val : 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    function saveBestScore(score) {
+      try {
+        localStorage.setItem(BEST_SCORE_KEY, String(Math.floor(score)));
+      } catch (e) {}
+    }
+
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const gameFrame = document.getElementById('game-frame');
+
+    const hud67s = document.getElementById('hud-67s');
+    const hudScore = document.getElementById('hud-score');
+    const hudBest = document.getElementById('hud-best');
+    const hudHearts = document.getElementById('hud-hearts');
+
+    const overlayScreen = document.getElementById('overlay-screen');
+    const overlayBadge = document.getElementById('overlay-badge');
+    const overlayTitle = document.getElementById('overlay-title');
+    const overlayDesc = document.getElementById('overlay-desc');
+    const gameoverStats = document.getElementById('gameover-stats');
+    const finalScoreEl = document.getElementById('final-score');
+    const final67sEl = document.getElementById('final-67s');
+    const finalBestEl = document.getElementById('final-best');
+    const primaryActionBtn = document.getElementById('primary-action-btn');
+
+    const jumpBtn = document.getElementById('jump-btn');
+    const dropBtn = document.getElementById('drop-btn');
+    const pauseBtn = document.getElementById('pause-btn');
+    const pauseLabel = document.getElementById('pause-label');
+    const soundBtn = document.getElementById('sound-btn');
+    const soundLabel = document.getElementById('sound-label');
+
+    // =========================================================================
+    // 3. GAME STATE & CONFIGURATION
+    // =========================================================================
+    const sound = new SoundEngine();
+
+    // Virtual world height is normalized to 600 units for consistent jump physics
+    // regardless of whether the screen is 360px tall on mobile or 720px on desktop.
+    const VIRTUAL_HEIGHT = 600;
+    const GROUND_Y = 505;
+
+    const state = {
+      mode: 'MENU', // 'MENU' | 'PLAYING' | 'PAUSED' | 'GAMEOVER'
+      viewWidth: 960,
+      viewHeight: VIRTUAL_HEIGHT,
+      scale: 1,
+      dpr: 1,
+      time: 0,
+      distanceScore: 0,
+      bonusScore: 0,
+      totalScore: 0,
+      bestScore: loadBestScore(),
+      collected67s: 0,
+      combo: 0,
+      comboTimer: 0,
+      magnetTimer: 0, // Active when chaining high 67 combos
+      lives: 3,
+      maxLives: 3,
+      speed: 370,
+      baseSpeed: 370,
+      screenShake: 0,
+      flashAlpha: 0,
+      flashColor: '244, 63, 94',
+      // Spawner timers
+      platformSpawnTimer: 0.6,
+      tokenSpawnTimer: 0.45,
+      enemySpawnTimer: 1.5,
+      // World entities
+      player: null,
+      platforms: [],
+      tokens67: [],
+      enemies: [],
+      particles: [],
+      popups: [],
+      stars: [],
+      buildingsBack: [],
+      buildingsMid: []
+    };
+
+    // =========================================================================
+    // 4. RESPONSIVE CANVAS SIZING
+    // =========================================================================
+    function resizeCanvas() {
+      const rect = gameFrame.getBoundingClientRect();
+      const width = Math.max(240, Math.floor(rect.width));
+      const height = Math.max(140, Math.floor(rect.height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+
+      state.dpr = dpr;
+      state.scale = height / VIRTUAL_HEIGHT;
+      state.viewHeight = VIRTUAL_HEIGHT;
+      state.viewWidth = width / state.scale;
+
+      // Ensure scenery fills the current virtual width
+      initScenery();
+    }
+
+    // =========================================================================
+    // 5. SCENERY & ENTITY FACTORIES
+    // =========================================================================
+    function initScenery() {
+      const span = Math.max(1800, state.viewWidth * 2.2);
+
+      if (state.stars.length === 0) {
+        const starCount = 55;
+        for (let i = 0; i < starCount; i++) {
+          state.stars.push({
+            x: Math.random() * Math.max(960, state.viewWidth),
+            y: Math.random() * (GROUND_Y - 85),
+            r: 0.9 + Math.random() * 1.9,
+            parallax: 0.08 + Math.random() * 0.14,
+            twinkleSpeed: 1.5 + Math.random() * 3,
+            phase: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      if (state.buildingsBack.length === 0) {
+        let bx = -40;
+        while (bx < span) {
+          const w = 55 + Math.random() * 75;
+          const h = 95 + Math.random() * 165;
+          state.buildingsBack.push({ x: bx, y: GROUND_Y - h, w, h });
+          bx += w + 12 + Math.random() * 22;
+        }
+      }
+
+      if (state.buildingsMid.length === 0) {
+        const accents = ['#22d3ee', '#a855f7', '#f43f5e', '#facc15'];
+        let mx = -50;
+        let idx = 0;
+        while (mx < span) {
+          const w = 68 + Math.random() * 88;
+          const h = 65 + Math.random() * 125;
+          state.buildingsMid.push({
+            x: mx,
+            y: GROUND_Y - h,
+            w,
+            h,
+            accent: accents[idx % accents.length]
+          });
+          mx += w + 24 + Math.random() * 38;
+          idx += 1;
+        }
+      }
+    }
+
+    function createPlayer() {
+      return {
+        x: Math.min(185, Math.max(105, state.viewWidth * 0.18)),
+        y: GROUND_Y,
+        w: 44,
+        h: 56,
+        vy: 0,
+        gravity: 2150,
+        jumpVelocity: -760,
+        doubleJumpVelocity: -690,
+        jumpsRemaining: 2,
+        grounded: true,
+        dropThroughTimer: 0,
+        invulnTimer: 0,
+        runCycle: 0,
+        scaleX: 1,
+        scaleY: 1,
+        flipAngle: 0,
+        trail: []
+      };
+    }
+
+    function resetGameState() {
+      state.distanceScore = 0;
+      state.bonusScore = 0;
+      state.totalScore = 0;
+      state.collected67s = 0;
+      state.combo = 0;
+      state.comboTimer = 0;
+      state.magnetTimer = 0;
+      state.lives = state.maxLives;
+      state.speed = state.baseSpeed;
+      state.screenShake = 0;
+      state.flashAlpha = 0;
+      state.platformSpawnTimer = 0.5;
+      state.tokenSpawnTimer = 0.35;
+      state.enemySpawnTimer = 1.35;
+
+      state.player = createPlayer();
+      state.platforms = [];
+      state.tokens67 = [];
+      state.enemies = [];
+      state.particles = [];
+      state.popups = [];
+
+      // Seed an inviting initial wave of 67 tokens right ahead of the player
+      const startX = state.player.x + 220;
+      for (let i = 0; i < 3; i++) {
+        state.tokens67.push(createToken67(startX + i * 68, GROUND_Y - 42));
+      }
+
+      // Seed a first floating platform
+      state.platforms.push({
+        x: startX + 260,
+        y: GROUND_Y - 115,
+        w: 175,
+        h: 20,
+        glow: '#22d3ee'
+      });
+
+      updateHud();
+    }
+
+    function createToken67(x, y, style = 'gold') {
+      return {
+        x,
+        y,
+        baseY: y,
+        r: 23,
+        phase: Math.random() * Math.PI * 2,
+        bobAmp: 7 + Math.random() * 4,
+        style, // 'gold' | 'hyper'
+        collected: false
+      };
+    }
+
+    function createEnemy(x) {
+      // Pick enemy type based on current progression
+      const roll = Math.random();
+      const difficulty = Math.min(1, (state.speed - state.baseSpeed) / 340);
+
+      if (roll < 0.48) {
+        // Grumpy Ground Bot: patrols & sprints along the ground
+        return {
+          type: 'bot',
+          x,
+          y: GROUND_Y,
+          w: 46,
+          h: 44,
+          vxOffset: 35 + difficulty * 65,
+          phase: Math.random() * Math.PI * 2,
+          color: '#f43f5e'
+        };
+      } else if (roll < 0.82) {
+        // Hovering Glitch Drone: bobs at mid-air so you choose to jump over or stay low
+        const hoverY = GROUND_Y - (Math.random() > 0.5 ? 54 : 122);
+        return {
+          type: 'drone',
+          x,
+          y: hoverY,
+          baseY: hoverY,
+          w: 44,
+          h: 38,
+          vxOffset: 25 + difficulty * 55,
+          phase: Math.random() * Math.PI * 2,
+          color: '#ec4899'
+        };
+      } else {
+        // Spike Roller: fast rolling hazard
+        return {
+          type: 'roller',
+          x,
+          y: GROUND_Y,
+          w: 40,
+          h: 40,
+          vxOffset: 75 + difficulty * 95,
+          rot: 0,
+          color: '#ef4444'
+        };
+      }
+    }
+
+    // =========================================================================
+    // 6. PATTERNS & SPAWNING LOGIC
+    // =========================================================================
+    function spawnPlatform() {
+      const w = 135 + Math.random() * 115;
+      const tierRoll = Math.random();
+      // Two comfortable jump heights above ground
+      const y = tierRoll < 0.55 ? GROUND_Y - 110 : GROUND_Y - 190;
+      const x = state.viewWidth + 60;
+      const glow = tierRoll < 0.55 ? '#22d3ee' : '#a855f7';
+
+      state.platforms.push({ x, y, w, h: 18, glow });
+
+      // Place 2 or 3 "67" tokens along the platform
+      const count = w > 180 ? 3 : 2;
+      const spacing = 58;
+      const totalSpan = (count - 1) * spacing;
+      const firstX = x + w * 0.5 - totalSpan * 0.5;
+      for (let i = 0; i < count; i++) {
+        state.tokens67.push(createToken67(firstX + i * spacing, y - 36, 'gold'));
+      }
+    }
+
+    function spawnTokenArc() {
+      const startX = state.viewWidth + 50;
+      const pattern = Math.random();
+
+      if (pattern < 0.45) {
+        // Jump arc over ground or low bad guy
+        const arcCount = 4;
+        const stepX = 64;
+        for (let i = 0; i < arcCount; i++) {
+          const t = i / (arcCount - 1); // 0 to 1
+          const parabola = 4 * t * (1 - t); // peaks at 1 in middle
+          const y = GROUND_Y - 40 - parabola * 115;
+          const style = (i === Math.floor(arcCount / 2) && state.combo >= 4) ? 'hyper' : 'gold';
+          state.tokens67.push(createToken67(startX + i * stepX, y, style));
+        }
+      } else if (pattern < 0.8) {
+        // Line of 3 crisp "67" tokens near ground
+        for (let i = 0; i < 3; i++) {
+          state.tokens67.push(createToken67(startX + i * 62, GROUND_Y - 40, 'gold'));
+        }
+      } else {
+        // High-reward diagonal climb
+        for (let i = 0; i < 3; i++) {
+          state.tokens67.push(
+            createToken67(startX + i * 65, GROUND_Y - 55 - i * 48, i === 2 ? 'hyper' : 'gold')
+          );
+        }
+      }
+    }
+
+    function spawnEnemySafe() {
+      const spawnX = state.viewWidth + 70;
+
+      // Prevent overlapping directly with an existing enemy too closely
+      const tooCloseEnemy = state.enemies.some((e) => Math.abs(e.x - spawnX) < 230);
+      if (tooCloseEnemy) return;
+
+      // Avoid placing a ground enemy directly beneath a token that forces an awkward blind landing
+      const enemy = createEnemy(spawnX);
+      state.enemies.push(enemy);
+
+      // Add a rewarding "67" token above or just behind the hazard so jumping feels great!
+      if (enemy.type === 'bot' || enemy.type === 'roller') {
+        state.tokens67.push(createToken67(spawnX + 10, GROUND_Y - 122, 'gold'));
+      } else {
+        // Hovering drone: put a 67 slightly lower or higher to reward smart routing
+        state.tokens67.push(createToken67(spawnX + 95, GROUND_Y - 42, 'gold'));
+      }
+    }
+
+    // =========================================================================
+    // 7. PARTICLES & FLOATING POPUPS
+    // =========================================================================
+    function spawnBurst(x, y, colors, count = 14, speedMin = 70, speedMax = 260) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+        const spd = speedMin + Math.random() * (speedMax - speedMin);
+        state.particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd - 50,
+          size: 3 + Math.random() * 4.5,
+          color: colors[i % colors.length],
+          alpha: 1,
+          life: 0.35 + Math.random() * 0.35,
+          maxLife: 0.7
+        });
+      }
+    }
+
+    function addPopup(x, y, text, color = '#facc15', scale = 1) {
+      state.popups.push({
+        x,
+        y,
+        vy: -68,
+        text,
+        color,
+        scale,
+        alpha: 1,
+        life: 0.85,
+        maxLife: 0.85
+      });
+    }
+
+    // =========================================================================
+    // 8. PLAYER CONTROLS (JUMP, DOUBLE JUMP, FAST DROP)
+    // =========================================================================
+    function triggerJump() {
+      sound.unlock();
+      if (state.mode === 'MENU') {
+        startGame();
+        return;
+      }
+      if (state.mode !== 'PLAYING' || !state.player) return;
+
+      const p = state.player;
+      if (p.jumpsRemaining > 0) {
+        const isSecondJump = !p.grounded && p.jumpsRemaining === 1;
+        p.vy = isSecondJump ? p.doubleJumpVelocity : p.jumpVelocity;
+        p.grounded = false;
+        p.jumpsRemaining -= 1;
+        p.scaleX = 0.78;
+        p.scaleY = 1.25;
+        if (isSecondJump) {
+          p.flipAngle = 0.01;
+          spawnBurst(p.x, p.y - 10, ['#22d3ee', '#fde047', '#c084fc'], 12, 60, 190);
+        } else {
+          spawnBurst(p.x, p.y, ['#38bdf8', '#e0f2fe'], 8, 40, 140);
+        }
+        sound.playJump(isSecondJump);
+      }
+    }
+
+    function triggerFastDrop() {
+      sound.unlock();
+      if (state.mode !== 'PLAYING' || !state.player) return;
+
+      const p = state.player;
+      p.dropThroughTimer = 0.24;
+      if (!p.grounded) {
+        p.vy = Math.max(p.vy + 540, 860);
+        p.scaleX = 1.22;
+        p.scaleY = 0.78;
+        spawnBurst(p.x, p.y - p.h * 0.5, ['#c084fc', '#38bdf8'], 7, 50, 140);
+        sound.playFastDrop();
+      }
+    }
+
+    function startGame() {
+      sound.unlock();
+      sound.playClick();
+      resetGameState();
+      state.mode = 'PLAYING';
+      hideOverlay();
+      updatePauseButton();
+    }
+
+    function togglePause() {
+      sound.unlock();
+      if (state.mode === 'PLAYING') {
+        state.mode = 'PAUSED';
+        updatePauseButton();
+        showOverlay({
+          badge: 'Run Paused',
+          title: 'PAUSED',
+          desc: 'Take a breather! Your 67 streak and score are safely waiting.',
+          buttonText: 'RESUME RUN',
+          buttonClass: 'arcade-btn btn-cyan w-full py-3.5 px-6 text-lg sm:text-xl',
+          showStats: false,
+          onAction: () => {
+            sound.playClick();
+            state.mode = 'PLAYING';
+            hideOverlay();
+            updatePauseButton();
+          }
+        });
+      } else if (state.mode === 'PAUSED') {
+        sound.playClick();
+        state.mode = 'PLAYING';
+        hideOverlay();
+        updatePauseButton();
+      }
+    }
+
+    function handleGameOver() {
+      state.mode = 'GAMEOVER';
+      sound.playGameOver();
+      updatePauseButton();
+
+      const finalScore = Math.floor(state.totalScore);
+      if (finalScore > state.bestScore) {
+        state.bestScore = finalScore;
+        saveBestScore(finalScore);
+      }
+      updateHud();
+
+      finalScoreEl.textContent = finalScore.toLocaleString();
+      final67sEl.textContent = state.collected67s.toLocaleString();
+      finalBestEl.textContent = state.bestScore.toLocaleString();
+
+      showOverlay({
+        badge: finalScore >= state.bestScore && finalScore > 0 ? 'New High Score!' : 'Run Complete',
+        title: 'WIPEOUT!',
+        desc: 'Those bad guys got cheeky! Ready to chase more 67s and beat your record?',
+        buttonText: 'RUN AGAIN',
+        buttonClass: 'arcade-btn btn-gold pulse-gold w-full py-3.5 px-6 text-lg sm:text-xl',
+        showStats: true,
+        onAction: () => {
+          startGame();
+        }
+      });
+    }
+
+    // =========================================================================
+    // 9. OVERLAY & HUD SYNCHRONIZATION
+    // =========================================================================
+    let currentOverlayAction = startGame;
+
+    function showOverlay({ badge, title, desc, buttonText, buttonClass, showStats, onAction }) {
+      overlayBadge.textContent = badge;
+      overlayTitle.textContent = title;
+      overlayDesc.innerHTML = desc;
+      primaryActionBtn.textContent = buttonText;
+      primaryActionBtn.className = buttonClass;
+      gameoverStats.classList.toggle('hidden', !showStats);
+      gameoverStats.classList.toggle('grid', showStats);
+      currentOverlayAction = onAction;
+      overlayScreen.classList.remove('hidden');
+      overlayScreen.style.opacity = '1';
+    }
+
+    function hideOverlay() {
+      overlayScreen.style.opacity = '0';
+      setTimeout(() => {
+        if (state.mode === 'PLAYING') {
+          overlayScreen.classList.add('hidden');
+        }
+      }, 160);
+    }
+
+    function updatePauseButton() {
+      if (state.mode === 'PAUSED') {
+        pauseLabel.textContent = 'RESUME';
+        pauseBtn.className = 'arcade-btn btn-cyan py-3 px-4 sm:px-5 text-sm sm:text-base flex items-center justify-center gap-1.5';
+      } else {
+        pauseLabel.textContent = 'PAUSE';
+        pauseBtn.className = 'arcade-btn btn-slate py-3 px-4 sm:px-5 text-sm sm:text-base flex items-center justify-center gap-1.5';
+      }
+    }
+
+    function updateHud() {
+      const displayScore = Math.floor(state.totalScore);
+      hud67s.textContent = state.collected67s.toLocaleString();
+      hudScore.textContent = displayScore.toLocaleString();
+      hudBest.textContent = Math.max(state.bestScore, displayScore).toLocaleString();
+
+      // Render hearts
+      let heartsHtml = '';
+      for (let i = 0; i < state.maxLives; i++) {
+        const active = i < state.lives;
+        heartsHtml += `
+          <svg class="w-5 h-5 sm:w-6 sm:h-6 transition-transform duration-200 ${active ? 'scale-100 text-rose-500 drop-shadow-[0_0_6px_rgba(244,63,94,0.65)]' : 'scale-90 text-slate-700'}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+        `;
+      }
+      hudHearts.innerHTML = heartsHtml;
+    }
+
+    // =========================================================================
+    // 10. SIMULATION & PHYSICS UPDATE
+    // =========================================================================
+    function update(dt) {
+      state.time += dt;
+
+      // Decay screen shake & flash effects
+      if (state.screenShake > 0) {
+        state.screenShake = Math.max(0, state.screenShake - dt * 28);
+      }
+      if (state.flashAlpha > 0) {
+        state.flashAlpha = Math.max(0, state.flashAlpha - dt * 2.4);
+      }
+
+      // Gentle idle animation on menu/gameover
+      if (state.mode !== 'PLAYING') {
+        scrollScenery(dt, state.mode === 'MENU' ? 120 : 0);
+        updateParticles(dt);
+        return;
+      }
+
+      // Gradually ramp runner speed as player progresses
+      const speedTarget = Math.min(730, state.baseSpeed + state.distanceScore * 0.14 + state.collected67s * 2.2);
+      state.speed += (speedTarget - state.speed) * Math.min(1, dt * 1.5);
+
+      const moveDx = state.speed * dt;
+      state.distanceScore += moveDx * 0.045;
+      state.totalScore = state.distanceScore + state.bonusScore;
+
+      // Combo decay timer
+      if (state.combo > 0) {
+        state.comboTimer -= dt;
+        if (state.comboTimer <= 0) {
+          state.combo = 0;
+        }
+      }
+
+      // 67 Overdrive magnet timer
+      if (state.magnetTimer > 0) {
+        state.magnetTimer = Math.max(0, state.magnetTimer - dt);
+      }
+
+      scrollScenery(dt, state.speed);
+
+      // Spawners
+      state.platformSpawnTimer -= dt;
+      if (state.platformSpawnTimer <= 0) {
+        spawnPlatform();
+        state.platformSpawnTimer = 1.45 + Math.random() * 1.05;
+      }
+
+      state.tokenSpawnTimer -= dt;
+      if (state.tokenSpawnTimer <= 0) {
+        spawnTokenArc();
+        state.tokenSpawnTimer = 0.85 + Math.random() * 0.65;
+      }
+
+      state.enemySpawnTimer -= dt;
+      if (state.enemySpawnTimer <= 0) {
+        spawnEnemySafe();
+        const minInterval = Math.max(0.85, 1.85 - (state.speed - state.baseSpeed) * 0.0022);
+        state.enemySpawnTimer = minInterval + Math.random() * 0.85;
+      }
+
+      // Update Player
+      updatePlayer(dt);
+
+      // Update Platforms & check one-way top landings
+      updatePlatforms(dt, moveDx);
+
+      // Update "67" Tokens & pickup collisions
+      updateTokens67(dt, moveDx);
+
+      // Update Bad Guys & hazard collisions
+      updateEnemies(dt, moveDx);
+
+      // Update Particles & Floating Popups
+      updateParticles(dt);
+      updatePopups(dt);
+
+      // Sync HUD smoothly
+      updateHud();
+    }
+
+    function scrollScenery(dt, scrollSpeed) {
+      for (const s of state.stars) {
+        s.x -= scrollSpeed * s.parallax * dt;
+        if (s.x < -10) {
+          s.x = state.viewWidth + 20;
+          s.y = Math.random() * (GROUND_Y - 90);
+        }
+      }
+
+      const backMax = Math.max(1800, state.viewWidth * 2.2);
+      for (const b of state.buildingsBack) {
+        b.x -= scrollSpeed * 0.22 * dt;
+        if (b.x + b.w < -40) {
+          b.x += backMax;
+        }
+      }
+
+      const midMax = Math.max(1800, state.viewWidth * 2.2);
+      for (const b of state.buildingsMid) {
+        b.x -= scrollSpeed * 0.45 * dt;
+        if (b.x + b.w < -50) {
+          b.x += midMax;
+        }
+      }
+    }
+
+    function updatePlayer(dt) {
+      const p = state.player;
+      const prevY = p.y;
+
+      if (p.invulnTimer > 0) {
+        p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+      }
+      if (p.dropThroughTimer > 0) {
+        p.dropThroughTimer = Math.max(0, p.dropThroughTimer - dt);
+      }
+
+      // Relax squash & stretch back to (1, 1)
+      p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 14);
+      p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 14);
+
+      // Apply gravity
+      p.vy += p.gravity * dt;
+      p.y += p.vy * dt;
+
+      // Mid-air flip animation during double jump
+      if (p.flipAngle > 0) {
+        p.flipAngle += dt * 14;
+        if (p.flipAngle >= Math.PI * 2) {
+          p.flipAngle = 0;
+        }
+      }
+
+      // Check platform landing (only when falling and not fast-dropping through)
+      let landedOnPlatform = false;
+      if (p.vy >= 0 && p.dropThroughTimer <= 0) {
+        for (const plat of state.platforms) {
+          const withinX = p.x + p.w * 0.36 > plat.x && p.x - p.w * 0.36 < plat.x + plat.w;
+          const crossedTop = prevY <= plat.y + 10 && p.y >= plat.y;
+          if (withinX && crossedTop) {
+            p.y = plat.y;
+            p.vy = 0;
+            p.jumpsRemaining = 2;
+            p.flipAngle = 0;
+            if (!p.grounded) {
+              p.scaleX = 1.18;
+              p.scaleY = 0.84;
+            }
+            p.grounded = true;
+            landedOnPlatform = true;
+            break;
+          }
+        }
+      }
+
+      // Check main ground landing
+      if (!landedOnPlatform) {
+        if (p.y >= GROUND_Y) {
+          p.y = GROUND_Y;
+          p.vy = 0;
+          p.jumpsRemaining = 2;
+          p.flipAngle = 0;
+          if (!p.grounded) {
+            p.scaleX = 1.2;
+            p.scaleY = 0.82;
+            spawnBurst(p.x, GROUND_Y, ['#22d3ee', '#94a3b8'], 6, 30, 100);
+          }
+          p.grounded = true;
+        } else {
+          p.grounded = false;
+        }
+      }
+
+      // Running leg cycle
+      if (p.grounded) {
+        p.runCycle += dt * (state.speed * 0.042);
+      }
+
+      // Afterimage motion trail
+      p.trail.push({
+        x: p.x,
+        y: p.y - p.h * 0.5,
+        alpha: state.magnetTimer > 0 ? 0.55 : 0.28,
+        color: state.magnetTimer > 0 ? '#facc15' : '#22d3ee'
+      });
+      if (p.trail.length > 7) {
+        p.trail.shift();
+      }
+      for (const t of p.trail) {
+        t.x -= state.speed * 0.65 * dt;
+        t.alpha *= 0.88;
+      }
+    }
+
+    function updatePlatforms(dt, moveDx) {
+      for (let i = state.platforms.length - 1; i >= 0; i--) {
+        const plat = state.platforms[i];
+        plat.x -= moveDx;
+        if (plat.x + plat.w < -100) {
+          state.platforms.splice(i, 1);
+        }
+      }
+    }
+
+    function updateTokens67(dt, moveDx) {
+      const p = state.player;
+      const px = p.x;
+      const py = p.y - p.h * 0.52;
+      const magnetRadius = state.magnetTimer > 0 ? 225 : 42;
+
+      for (let i = state.tokens67.length - 1; i >= 0; i--) {
+        const tok = state.tokens67[i];
+        tok.x -= moveDx;
+        tok.phase += dt * 4.5;
+        tok.baseY += Math.sin(tok.phase) * tok.bobAmp * dt * 2.2;
+        tok.y = tok.baseY + Math.sin(tok.phase * 1.4) * 5;
+
+        // Magnetic pull towards player when Overdrive is active or very close
+        const dx = px - tok.x;
+        const dy = py - tok.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < magnetRadius && dist > 1) {
+          const pull = state.magnetTimer > 0 ? 640 : 220;
+          tok.x += (dx / dist) * pull * dt;
+          tok.y += (dy / dist) * pull * dt;
+        }
+
+        // Pickup collision check
+        const hitRadius = tok.r + 24;
+        if (dist <= hitRadius) {
+          state.collected67s += 1;
+          state.combo += 1;
+          state.comboTimer = 2.6;
+
+          const multiplier = Math.min(8, 1 + Math.floor((state.combo - 1) / 3));
+          const pts = (tok.style === 'hyper' ? 134 : 67) * multiplier;
+          state.bonusScore += pts;
+
+          // Every 10 "67"s or 6+ combo triggers temporary 67 Magnet Overdrive
+          if (state.combo >= 6 || state.collected67s % 10 === 0) {
+            state.magnetTimer = Math.max(state.magnetTimer, 4.5);
+          }
+
+          sound.playCollect67(state.combo);
+          spawnBurst(
+            tok.x,
+            tok.y,
+            tok.style === 'hyper'
+              ? ['#facc15', '#22d3ee', '#f472b6', '#ffffff']
+              : ['#facc15', '#fde047', '#38bdf8'],
+            15,
+            80,
+            240
+          );
+
+          const label =
+            state.combo >= 3
+              ? `67! +${pts} (x${multiplier})`
+              : `67! +${pts}`;
+          addPopup(tok.x, tok.y - 16, label, tok.style === 'hyper' ? '#fde047' : '#facc15', state.combo >= 5 ? 1.18 : 1);
+
+          state.tokens67.splice(i, 1);
+          continue;
+        }
+
+        if (tok.x < -80) {
+          state.tokens67.splice(i, 1);
+        }
+      }
+    }
+
+    function updateEnemies(dt, moveDx) {
+      const p = state.player;
+      // Forgiving player hitbox so near-misses feel awesome and fair
+      const pLeft = p.x - p.w * 0.3;
+      const pRight = p.x + p.w * 0.3;
+      const pTop = p.y - p.h * 0.84;
+      const pBottom = p.y - 4;
+
+      for (let i = state.enemies.length - 1; i >= 0; i--) {
+        const e = state.enemies[i];
+        e.phase += dt * 4.2;
+
+        if (e.type === 'bot') {
+          e.x -= (moveDx + Math.cos(e.phase) * e.vxOffset * dt);
+        } else if (e.type === 'drone') {
+          e.x -= (moveDx + e.vxOffset * 0.65 * dt);
+          e.y = e.baseY + Math.sin(e.phase * 1.3) * 18;
+        } else if (e.type === 'roller') {
+          e.x -= (moveDx + e.vxOffset * dt);
+          e.rot += dt * 9;
+        }
+
+        // Enemy hitbox
+        const eLeft = e.x - e.w * 0.36;
+        const eRight = e.x + e.w * 0.36;
+        const eTop = e.type === 'drone' ? e.y - e.h * 0.42 : e.y - e.h * 0.85;
+        const eBottom = e.type === 'drone' ? e.y + e.h * 0.42 : e.y - 2;
+
+        const overlap =
+          pRight > eLeft &&
+          pLeft < eRight &&
+          pBottom > eTop &&
+          pTop < eBottom;
+
+        if (overlap) {
+          if (p.invulnTimer <= 0) {
+            state.lives -= 1;
+            state.combo = 0;
+            state.magnetTimer = 0;
+            p.invulnTimer = 1.45;
+            state.screenShake = 14;
+            state.flashAlpha = 0.42;
+            state.flashColor = '244, 63, 94';
+
+            sound.playHit();
+            spawnBurst(e.x, (eTop + eBottom) * 0.5, ['#f43f5e', '#fb7185', '#fde047'], 18, 90, 290);
+            addPopup(p.x, pTop - 12, 'OUCH!', '#fb7185', 1.2);
+            updateHud();
+
+            // Remove enemy that hit so player isn't double-stunlocked on same spot
+            state.enemies.splice(i, 1);
+
+            if (state.lives <= 0) {
+              handleGameOver();
+              return;
+            }
+            continue;
+          }
+        }
+
+        if (e.x < -110) {
+          state.enemies.splice(i, 1);
+        }
+      }
+    }
+
+    function updateParticles(dt) {
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.life -= dt;
+        if (pt.life <= 0) {
+          state.particles.splice(i, 1);
+          continue;
+        }
+        pt.vy += 420 * dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.alpha = Math.max(0, pt.life / pt.maxLife);
+      }
+    }
+
+    function updatePopups(dt) {
+      for (let i = state.popups.length - 1; i >= 0; i--) {
+        const pop = state.popups[i];
+        pop.life -= dt;
+        if (pop.life <= 0) {
+          state.popups.splice(i, 1);
+          continue;
+        }
+        pop.y += pop.vy * dt;
+        pop.vy *= 0.95;
+        pop.alpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
+      }
+    }
+
+    // =========================================================================
+    // 11. RENDERING ENGINE
+    // =========================================================================
+    function render() {
+      ctx.save();
+      ctx.scale(state.dpr * state.scale, state.dpr * state.scale);
+
+      // Apply screen shake if active
+      if (state.screenShake > 0.2) {
+        const sx = (Math.random() - 0.5) * state.screenShake;
+        const sy = (Math.random() - 0.5) * state.screenShake;
+        ctx.translate(sx, sy);
+      }
+
+      drawBackground();
+      drawPlatforms();
+      drawTokens67();
+      drawEnemies();
+      if (state.player) {
+        drawPlayer(state.player);
+      }
+      drawParticles();
+      drawPopups();
+      drawForegroundGround();
+
+      // Active Combo / Magnet banner inside top-left of canvas
+      if (state.mode === 'PLAYING') {
+        drawCanvasStatusTags();
+      }
+
+      // Damage flash overlay
+      if (state.flashAlpha > 0.01) {
+        ctx.fillStyle = `rgba(${state.flashColor}, ${state.flashAlpha})`;
+        ctx.fillRect(-20, -20, state.viewWidth + 40, state.viewHeight + 40);
+      }
+
+      ctx.restore();
+    }
+
+    function drawBackground() {
+      const w = state.viewWidth;
+      const h = state.viewHeight;
+
+      // Sky gradient
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+      skyGrad.addColorStop(0, '#070b1a');
+      skyGrad.addColorStop(0.55, '#151038');
+      skyGrad.addColorStop(1, '#26144d');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle horizon aurora glow
+      const glowGrad = ctx.createRadialGradient(w * 0.65, GROUND_Y - 60, 20, w * 0.65, GROUND_Y - 60, w * 0.55);
+      glowGrad.addColorStop(0, state.magnetTimer > 0 ? 'rgba(250, 204, 21, 0.16)' : 'rgba(34, 211, 238, 0.12)');
+      glowGrad.addColorStop(0.6, 'rgba(168, 85, 247, 0.08)');
+      glowGrad.addColorStop(1, 'rgba(9, 13, 30, 0)');
+      ctx.fillStyle = glowGrad;
+      ctx.fillRect(0, 0, w, GROUND_Y);
+
+      // Twinkling stars
+      for (const s of state.stars) {
+        if (s.x > w + 20) continue;
+        const twinkle = 0.4 + 0.6 * Math.abs(Math.sin(state.time * s.twinkleSpeed + s.phase));
+        ctx.fillStyle = `rgba(226, 232, 240, ${twinkle * 0.75})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Far skyline silhouette
+      for (const b of state.buildingsBack) {
+        if (b.x > w + 40) continue;
+        const by = GROUND_Y - b.h;
+        ctx.fillStyle = '#0d132b';
+        ctx.fillRect(b.x, by, b.w, b.h);
+      }
+
+      // Mid skyline with neon trim
+      for (const b of state.buildingsMid) {
+        if (b.x > w + 50) continue;
+        const by = GROUND_Y - b.h;
+        ctx.fillStyle = '#131938';
+        ctx.fillRect(b.x, by, b.w, b.h);
+
+        ctx.fillStyle = b.accent;
+        ctx.globalAlpha = 0.35;
+        ctx.fillRect(b.x, by, b.w, 3);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    function drawForegroundGround() {
+      const w = state.viewWidth;
+      const h = state.viewHeight;
+
+      // Ground top neon strip
+      const groundGrad = ctx.createLinearGradient(0, GROUND_Y, 0, h);
+      groundGrad.addColorStop(0, '#1e1b4b');
+      groundGrad.addColorStop(1, '#070a17');
+      ctx.fillStyle = groundGrad;
+      ctx.fillRect(0, GROUND_Y, w, h - GROUND_Y);
+
+      // Glowing rail line
+      ctx.save();
+      ctx.shadowColor = state.magnetTimer > 0 ? '#facc15' : '#22d3ee';
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = state.magnetTimer > 0 ? '#fde047' : '#22d3ee';
+      ctx.fillRect(0, GROUND_Y, w, 4);
+      ctx.restore();
+
+      // Scrolling perspective chevrons / grid ticks along the floor
+      const spacing = 64;
+      const offset = (state.time * state.speed) % spacing;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 2;
+      for (let x = -offset; x < w + spacing; x += spacing) {
+        ctx.beginPath();
+        ctx.moveTo(x, GROUND_Y + 6);
+        ctx.lineTo(x - 18, GROUND_Y + 34);
+        ctx.stroke();
+      }
+    }
+
+    function drawPlatforms() {
+      for (const plat of state.platforms) {
+        ctx.save();
+        ctx.shadowColor = plat.glow;
+        ctx.shadowBlur = 12;
+
+        // Platform body
+        ctx.fillStyle = '#1e293b';
+        roundRectPath(ctx, plat.x, plat.y, plat.w, plat.h, 8);
+        ctx.fill();
+
+        // Top glowing edge
+        ctx.fillStyle = plat.glow;
+        roundRectPath(ctx, plat.x, plat.y, plat.w, 5, 4);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawTokens67() {
+      for (const tok of state.tokens67) {
+        const isHyper = tok.style === 'hyper';
+        const pulse = 1 + Math.sin(tok.phase * 1.6) * 0.06;
+
+        ctx.save();
+        ctx.translate(tok.x, tok.y);
+        ctx.scale(pulse, pulse);
+
+        // Outer glow
+        ctx.shadowColor = isHyper ? '#f472b6' : '#facc15';
+        ctx.shadowBlur = isHyper ? 20 : 14;
+
+        // Badge circle
+        const grad = ctx.createRadialGradient(-5, -6, 3, 0, 0, tok.r);
+        if (isHyper) {
+          grad.addColorStop(0, '#fef08a');
+          grad.addColorStop(0.55, '#f59e0b');
+          grad.addColorStop(1, '#ec4899');
+        } else {
+          grad.addColorStop(0, '#fef9c3');
+          grad.addColorStop(0.65, '#facc15');
+          grad.addColorStop(1, '#eab308');
+        }
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, tok.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp inner ring
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, tok.r - 3.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Bold "67" text
+        ctx.fillStyle = '#1e1b4b';
+        ctx.font = '700 20px "Fredoka", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('67', 0, 1);
+
+        ctx.restore();
+      }
+    }
+
+    function drawEnemies() {
+      for (const e of state.enemies) {
+        ctx.save();
+
+        if (e.type === 'bot') {
+          // Grumpy Ground Bot with glowing visor & spikes
+          const bx = e.x;
+          const by = e.y;
+          ctx.translate(bx, by);
+
+          ctx.shadowColor = '#f43f5e';
+          ctx.shadowBlur = 14;
+
+          // Top spikes
+          ctx.fillStyle = '#fda4af';
+          for (let s = -1; s <= 1; s++) {
+            ctx.beginPath();
+            ctx.moveTo(s * 12 - 5, -e.h + 4);
+            ctx.lineTo(s * 12, -e.h - 8);
+            ctx.lineTo(s * 12 + 5, -e.h + 4);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Chassis
+          ctx.fillStyle = '#be123c';
+          roundRectPath(ctx, -e.w * 0.5, -e.h, e.w, e.h, 10);
+          ctx.fill();
+
+          // Angry visor
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#0f172a';
+          roundRectPath(ctx, -e.w * 0.38, -e.h + 11, e.w * 0.76, 14, 6);
+          ctx.fill();
+
+          // Glowing eyes
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(-10, -e.h + 15, 6, 5);
+          ctx.fillRect(4, -e.h + 15, 6, 5);
+
+          // Animated feet
+          const step = Math.sin(e.phase * 2.2) * 5;
+          ctx.fillStyle = '#fb7185';
+          ctx.fillRect(-14 + step, -5, 10, 5);
+          ctx.fillRect(4 - step, -5, 10, 5);
+        } else if (e.type === 'drone') {
+          // Hovering Glitch Drone
+          ctx.translate(e.x, e.y);
+          ctx.shadowColor = '#ec4899';
+          ctx.shadowBlur = 14;
+
+          // Rotor blades
+          const bladeW = 14 + Math.sin(e.phase * 5) * 8;
+          ctx.fillStyle = '#f9a8d4';
+          ctx.fillRect(-bladeW, -e.h * 0.5 - 5, bladeW * 2, 4);
+
+          // Orb body
+          ctx.fillStyle = '#9d174d';
+          ctx.beginPath();
+          ctx.arc(0, 0, e.w * 0.44, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Glowing core eye
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.arc(-4, -1, 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#090d1e';
+          ctx.beginPath();
+          ctx.arc(-3, -1, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Spike Roller
+          ctx.translate(e.x, e.y - e.h * 0.5);
+          ctx.rotate(e.rot);
+          ctx.shadowColor = '#ef4444';
+          ctx.shadowBlur = 14;
+
+          const r = e.w * 0.45;
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Teeth around perimeter
+          ctx.fillStyle = '#fde047';
+          for (let k = 0; k < 8; k++) {
+            const ang = (k * Math.PI) / 4;
+            ctx.save();
+            ctx.rotate(ang);
+            ctx.beginPath();
+            ctx.moveTo(r - 2, -4);
+            ctx.lineTo(r + 7, 0);
+            ctx.lineTo(r - 2, 4);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+    }
+
+    function drawPlayer(p) {
+      // Draw motion trail first
+      for (const t of p.trail) {
+        if (t.alpha <= 0.02) continue;
+        ctx.save();
+        ctx.globalAlpha = t.alpha;
+        ctx.fillStyle = t.color;
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Blink when invulnerable after taking a hit
+      if (p.invulnTimer > 0 && Math.floor(p.invulnTimer * 18) % 2 === 0) {
+        return;
+      }
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(p.scaleX, p.scaleY);
+
+      if (p.flipAngle > 0) {
+        ctx.translate(0, -p.h * 0.5);
+        ctx.rotate(p.flipAngle);
+        ctx.translate(0, p.h * 0.5);
+      }
+
+      // Magnet aura ring when 67 Overdrive is active
+      if (state.magnetTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, -p.h * 0.5, 42 + Math.sin(state.time * 10) * 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Animated legs
+      const legSwing = p.grounded ? Math.sin(p.runCycle) * 11 : 7;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+
+      // Back leg
+      ctx.beginPath();
+      ctx.moveTo(-4, -16);
+      ctx.lineTo(-4 - legSwing, -2);
+      ctx.stroke();
+
+      // Front leg
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.beginPath();
+      ctx.moveTo(5, -16);
+      ctx.lineTo(5 + legSwing, -2);
+      ctx.stroke();
+
+      // Runner torso / hoodie
+      ctx.shadowColor = '#22d3ee';
+      ctx.shadowBlur = 12;
+      const bodyGrad = ctx.createLinearGradient(0, -p.h, 0, -14);
+      bodyGrad.addColorStop(0, '#38bdf8');
+      bodyGrad.addColorStop(1, '#2563eb');
+      ctx.fillStyle = bodyGrad;
+      roundRectPath(ctx, -p.w * 0.42, -p.h + 4, p.w * 0.84, p.h - 18, 12);
+      ctx.fill();
+
+      // Visor / eyes looking forward (right)
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#0f172a';
+      roundRectPath(ctx, -4, -p.h + 12, 22, 13, 6);
+      ctx.fill();
+
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(5, -p.h + 18.5, 3, 0, Math.PI * 2);
+      ctx.arc(13, -p.h + 18.5, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Scarf / headband tail streaming behind
+      const wave = Math.sin(state.time * 16) * 5;
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-p.w * 0.38, -p.h + 14);
+      ctx.quadraticCurveTo(-p.w * 0.75, -p.h + 10 + wave, -p.w * 0.95, -p.h + 18 - wave);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawParticles() {
+      for (const pt of state.particles) {
+        ctx.save();
+        ctx.globalAlpha = pt.alpha;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawPopups() {
+      for (const pop of state.popups) {
+        ctx.save();
+        ctx.globalAlpha = pop.alpha;
+        ctx.translate(pop.x, pop.y);
+        ctx.scale(pop.scale, pop.scale);
+        ctx.font = '700 18px "Fredoka", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.strokeText(pop.text, 0, 0);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, 0, 0);
+        ctx.restore();
+      }
+    }
+
+    function drawCanvasStatusTags() {
+      let yOffset = 18;
+      if (state.combo >= 2) {
+        ctx.save();
+        ctx.font = '700 15px "Fredoka", sans-serif';
+        ctx.fillStyle = '#fde047';
+        ctx.shadowColor = 'rgba(0,0,0,0.7)';
+        ctx.shadowBlur = 6;
+        ctx.fillText(`COMBO x${state.combo}`, 20, yOffset + 12);
+        ctx.restore();
+        yOffset += 26;
+      }
+      if (state.magnetTimer > 0) {
+        ctx.save();
+        ctx.font = '700 14px "Fredoka", sans-serif';
+        ctx.fillStyle = '#22d3ee';
+        ctx.shadowColor = 'rgba(0,0,0,0.7)';
+        ctx.shadowBlur = 6;
+        ctx.fillText(`67 MAGNET: ${state.magnetTimer.toFixed(1)}s`, 20, yOffset + 12);
+        ctx.restore();
+      }
+    }
+
+    function roundRectPath(context, x, y, w, h, r) {
+      const radius = Math.min(r, w * 0.5, h * 0.5);
+      context.beginPath();
+      context.moveTo(x + radius, y);
+      context.arcTo(x + w, y, x + w, y + h, radius);
+      context.arcTo(x + w, y + h, x, y + h, radius);
+      context.arcTo(x, y + h, x, y, radius);
+      context.arcTo(x, y, x + w, y, radius);
+      context.closePath();
+    }
+
+    // =========================================================================
+    // 12. INPUT EVENT LISTENERS (KEYBOARD, POINTER, TOUCH SWIPE, BUTTONS)
+    // =========================================================================
+    window.addEventListener('resize', resizeCanvas);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', resizeCanvas);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        triggerJump();
+      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        triggerFastDrop();
+      } else if (e.code === 'KeyP' || e.code === 'Escape') {
+        if (state.mode === 'PLAYING' || state.mode === 'PAUSED') {
+          e.preventDefault();
+          togglePause();
+        }
+      } else if (e.code === 'Enter' && state.mode !== 'PLAYING') {
+        e.preventDefault();
+        currentOverlayAction();
+      }
+    });
+
+    // Touch swipe & tap support directly on canvas
+    let touchStartY = null;
+    let touchStartTime = 0;
+
+    canvas.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length > 0) {
+          touchStartY = e.touches[0].clientY;
+          touchStartTime = performance.now();
+          sound.unlock();
+        }
+      },
+      { passive: true }
+    );
+
+    canvas.addEventListener(
+      'touchend',
+      (e) => {
+        if (touchStartY === null) return;
+        const endY = e.changedTouches.length > 0 ? e.changedTouches[0].clientY : touchStartY;
+        const deltaY = endY - touchStartY;
+        const elapsed = performance.now() - touchStartTime;
+
+        if (deltaY > 42 && elapsed < 450) {
+          triggerFastDrop();
+        } else {
+          triggerJump();
+        }
+        touchStartY = null;
+      },
+      { passive: true }
+    );
+
+    // Mouse click on canvas for quick jump during play
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 0 && state.mode === 'PLAYING') {
+        triggerJump();
+      }
+    });
+
+    // Outside-canvas arcade buttons
+    primaryActionBtn.addEventListener('click', () => {
+      currentOverlayAction();
+    });
+
+    jumpBtn.addEventListener('click', () => {
+      triggerJump();
+    });
+
+    dropBtn.addEventListener('click', () => {
+      triggerFastDrop();
+    });
+
+    pauseBtn.addEventListener('click', () => {
+      togglePause();
+    });
+
+    soundBtn.addEventListener('click', () => {
+      const enabled = sound.toggle();
+      soundLabel.textContent = enabled ? 'SFX: ON' : 'SFX: OFF';
+      soundBtn.className = enabled
+        ? 'arcade-btn btn-rose py-3 px-4 sm:px-5 text-sm sm:text-base flex items-center justify-center gap-1.5'
+        : 'arcade-btn btn-slate py-3 px-4 sm:px-5 text-sm sm:text-base flex items-center justify-center gap-1.5';
+    });
+
+    // =========================================================================
+    // 13. MAIN ANIMATION LOOP & INITIALIZATION
+    // =========================================================================
+    let lastFrameTime = performance.now();
+
+    function gameLoop(now) {
+      const rawDt = (now - lastFrameTime) / 1000;
+      lastFrameTime = now;
+      // Clamp dt to prevent huge jumps after tab switch
+      const dt = Math.min(rawDt, 0.05);
+
+      update(dt);
+      render();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    window.onload = function () {
+      resizeCanvas();
+      resetGameState();
+      state.mode = 'MENU';
+      updatePauseButton();
+      showOverlay({
+        badge: 'Side-Scrolling Arcade',
+        title: '67 RUSH!',
+        desc: 'Sprint through the neon skyline, leap over floating platforms, scoop up <span class="text-amber-300 font-bold">67</span> tokens for big combos, and dodge the <span class="text-rose-400 font-bold">Bad Guys</span>!',
+        buttonText: 'START RUN',
+        buttonClass: 'arcade-btn btn-gold pulse-gold w-full py-3.5 px-6 text-lg sm:text-xl',
+        showStats: false,
+        onAction: startGame
+      });
+      lastFrameTime = performance.now();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>

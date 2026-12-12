@@ -1,0 +1,1424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sticker Bomb! — Cover the Wall</title>
+    <!-- Tailwind CSS for responsive layout -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js for procedural sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Fredoka for playful sticker typography & Inter for clean UI -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* =========================================================
+           CUSTOM GAME STYLING & TACTILE BUTTONS
+           ========================================================= */
+        :root {
+            --studio-bg: #f3efe6;
+            --ink: #1e293b;
+            --accent: #ff4d6d;
+            --accent-2: #ffb703;
+            --accent-3: #06d6a0;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--studio-bg);
+            background-image: radial-gradient(#d6cfc2 1.25px, transparent 1.25px);
+            background-size: 20px 20px;
+            color: var(--ink);
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .font-display {
+            font-family: 'Fredoka', cursive, sans-serif;
+        }
+
+        /* Tactile 3D Arcade / Vinyl Buttons */
+        .btn-tactile {
+            border: 2.5px solid #1e293b;
+            box-shadow: 0 3px 0 #1e293b;
+            transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s ease;
+            cursor: pointer;
+        }
+
+        .btn-tactile:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 0 #1e293b;
+        }
+
+        .btn-tactile:active, .btn-tactile.active-tool {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #1e293b;
+        }
+
+        .btn-tactile.active-tool {
+            background-color: #ffe066 !important;
+            color: #1e293b !important;
+        }
+
+        /* Framed Wall Container */
+        .wall-frame {
+            border: 4px solid #1e293b;
+            box-shadow: 0 10px 0 rgba(30, 41, 59, 0.18), 0 18px 32px rgba(30, 41, 59, 0.14);
+            position: relative;
+            overflow: hidden;
+            touch-action: none; /* Prevent scrolling while slapping stickers */
+            cursor: none; /* Custom live sticker ghost cursor on desktop */
+        }
+
+        @media (hover: none) and (pointer: coarse) {
+            .wall-frame {
+                cursor: pointer;
+            }
+        }
+
+        #wallCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Sticker Tray Item */
+        .sticker-btn {
+            position: relative;
+            background: #ffffff;
+            border: 2px solid #cbd5e1;
+            border-radius: 14px;
+            transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.15s ease, box-shadow 0.15s ease;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .sticker-btn:hover {
+            transform: translateY(-3px) scale(1.06) rotate(-2deg);
+            border-color: #1e293b;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+            z-index: 2;
+        }
+
+        .sticker-btn.selected {
+            border: 3px solid #ff4d6d;
+            background: #fff0f3;
+            transform: scale(1.07);
+            box-shadow: 0 4px 0 #ff4d6d;
+        }
+
+        /* Custom sleek scrollbar for sticker tray */
+        .tray-scroll::-webkit-scrollbar {
+            height: 8px;
+        }
+        .tray-scroll::-webkit-scrollbar-track {
+            background: #e2e8f0;
+            border-radius: 999px;
+        }
+        .tray-scroll::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 999px;
+        }
+        .tray-scroll::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+
+        /* Progress Bar Stripes */
+        .progress-stripes {
+            background-image: linear-gradient(
+                45deg,
+                rgba(255, 255, 255, 0.22) 25%,
+                transparent 25%,
+                transparent 50%,
+                rgba(255, 255, 255, 0.22) 50%,
+                rgba(255, 255, 255, 0.22) 75%,
+                transparent 75%,
+                transparent
+            );
+            background-size: 20px 20px;
+            animation: moveStripes 1.2s linear infinite;
+        }
+
+        @keyframes moveStripes {
+            from { background-position: 0 0; }
+            to { background-position: 20px 0; }
+        }
+
+        /* Floating Toast Notification */
+        @keyframes popIn {
+            0% { transform: translate(-50%, 16px) scale(0.85); opacity: 0; }
+            100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+        }
+
+        .toast-pop {
+            animation: popIn 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* Holographic Button Shimmer */
+        .holo-gradient {
+            background: linear-gradient(125deg, #ff9a9e 0%, #fad0c4 25%, #a1c4fd 50%, #c2e9fb 75%, #d4fc79 100%);
+        }
+    </style>
+</head>
+<body class="p-2 sm:p-4 max-w-6xl mx-auto w-full gap-3">
+
+    <!-- =========================================================
+         TOP HUD: TITLE, COVERAGE METER & WALL ACTIONS
+         ========================================================= -->
+    <header class="w-full bg-white border-[2.5px] border-slate-800 rounded-2xl p-3 sm:px-5 shadow-[0_4px_0_#1e293b] flex flex-col md:flex-row items-center justify-between gap-3">
+        <!-- Brand & Rank -->
+        <div class="flex items-center gap-3 w-full md:w-auto justify-between md:justify-start">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-[#ff4d6d] border-2 border-slate-800 flex items-center justify-center text-xl shadow-[0_2px_0_#1e293b] -rotate-6">
+                    ⚡
+                </div>
+                <div>
+                    <h1 class="font-display text-xl sm:text-2xl font-bold tracking-tight leading-none text-slate-900">
+                        STICKER BOMB
+                    </h1>
+                    <p class="text-xs font-medium text-slate-500 mt-0.5">
+                        Slap stickers to cover the blank wall!
+                    </p>
+                </div>
+            </div>
+
+            <!-- Mobile Sticker Counter -->
+            <div class="md:hidden bg-slate-100 border-2 border-slate-800 rounded-xl px-2.5 py-1 text-xs font-bold">
+                🏷️ <span id="stickerCountMobile">0</span>
+            </div>
+        </div>
+
+        <!-- Coverage Progress Meter -->
+        <div class="w-full md:flex-1 md:max-w-md flex flex-col gap-1">
+            <div class="flex items-center justify-between text-xs sm:text-sm font-bold">
+                <span class="flex items-center gap-1.5">
+                    <span id="rankBadge" class="inline-block px-2 py-0.5 rounded-full bg-slate-200 text-slate-800 border border-slate-800 text-xs">
+                        Blank Canvas
+                    </span>
+                </span>
+                <span class="font-display text-base text-slate-900">
+                    <span id="coveragePercent">0</span>% Covered
+                </span>
+            </div>
+            <div class="w-full h-4 bg-slate-200 rounded-full border-2 border-slate-800 overflow-hidden relative">
+                <div id="coverageBar" class="h-full bg-gradient-to-r from-[#ff4d6d] via-[#ffb703] to-[#06d6a0] progress-stripes transition-all duration-300 ease-out" style="width: 0%;"></div>
+            </div>
+        </div>
+
+        <!-- Action Buttons (Outside Canvas) -->
+        <div class="flex items-center flex-wrap justify-center gap-2 w-full md:w-auto">
+            <div class="hidden md:flex items-center gap-1 bg-slate-100 border-2 border-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-bold" title="Total stickers placed">
+                🏷️ <span id="stickerCountDesktop">0</span>
+            </div>
+
+            <button id="wallStyleBtn" class="btn-tactile bg-sky-100 hover:bg-sky-200 text-slate-900 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold flex items-center gap-1.5" title="Change Wall Texture">
+                🧱 <span id="wallStyleLabel">Concrete</span>
+            </button>
+
+            <button id="undoBtn" class="btn-tactile bg-amber-100 hover:bg-amber-200 text-slate-900 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold" title="Undo last sticker (Z)">
+                ↩️ Undo
+            </button>
+
+            <button id="saveBtn" class="btn-tactile bg-emerald-100 hover:bg-emerald-200 text-slate-900 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold" title="Download wall as PNG">
+                📸 Save
+            </button>
+
+            <button id="soundBtn" class="btn-tactile bg-violet-100 hover:bg-violet-200 text-slate-900 rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-bold" title="Toggle Sound">
+                🔊
+            </button>
+
+            <button id="clearBtn" class="btn-tactile bg-rose-100 hover:bg-rose-200 text-rose-900 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold" title="Clear Wall">
+                🗑️
+            </button>
+        </div>
+    </header>
+
+    <!-- =========================================================
+         MAIN GAME STAGE: THE BLANK WALL
+         ========================================================= -->
+    <main class="flex-1 flex flex-col items-center justify-center w-full min-h-[300px] sm:min-h-[380px] relative">
+        <div id="wallContainer" class="wall-frame w-full h-[46vh] sm:h-[52vh] min-h-[290px] max-h-[600px] rounded-2xl bg-slate-200">
+            <canvas id="wallCanvas"></canvas>
+
+            <!-- Empty State Hint Overlay (fades out after first sticker) -->
+            <div id="emptyHint" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center p-4 transition-opacity duration-300">
+                <div class="bg-white/90 backdrop-blur-sm border-2 border-slate-800 rounded-2xl px-5 py-3 shadow-[0_4px_0_#1e293b]">
+                    <p class="font-display text-lg sm:text-xl font-bold text-slate-800">
+                        👆 Tap or Click Anywhere to Slap a Sticker!
+                    </p>
+                    <p class="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+                        Pick your favorites below or turn on <b>Drag Bomb</b> to spray stickers!
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Floating Toast Message -->
+        <div id="toast" class="hidden fixed bottom-6 left-1/2 z-50 bg-slate-900 text-white font-display text-sm sm:text-base px-5 py-2.5 rounded-full border-2 border-white shadow-xl pointer-events-none">
+            Message
+        </div>
+    </main>
+
+    <!-- =========================================================
+         BOTTOM STUDIO TRAY: STICKER CONTROLS & STICKER SHEET
+         ========================================================= -->
+    <section class="w-full bg-white border-[2.5px] border-slate-800 rounded-2xl p-3 sm:p-4 shadow-[0_4px_0_#1e293b] flex flex-col gap-3">
+        <!-- Row 1: Category Tabs & Placement Modifiers -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <!-- Category Tabs -->
+            <div id="categoryTabs" class="flex items-center gap-1.5 flex-wrap">
+                <!-- Populated by JS -->
+            </div>
+
+            <!-- Sticker Modifiers -->
+            <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <!-- Size Selector -->
+                <div class="flex items-center bg-slate-100 border-2 border-slate-800 rounded-xl p-0.5 text-xs font-bold">
+                    <button data-size="sm" class="size-btn px-2 py-1 rounded-lg transition-colors">S</button>
+                    <button data-size="md" class="size-btn px-2 py-1 rounded-lg transition-colors bg-slate-800 text-white">M</button>
+                    <button data-size="lg" class="size-btn px-2 py-1 rounded-lg transition-colors">L</button>
+                    <button data-size="xl" class="size-btn px-2 py-1 rounded-lg transition-colors">XL</button>
+                </div>
+
+                <!-- Random Sticker Toggle -->
+                <button id="randomModeBtn" class="btn-tactile bg-slate-50 text-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-bold" title="Automatically pick a random sticker on every slap (R)">
+                    🎲 Random
+                </button>
+
+                <!-- Drag Bomb Toggle -->
+                <button id="dragModeBtn" class="btn-tactile bg-slate-50 text-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-bold" title="Hold & drag to rapid-fire stickers across the wall">
+                    🔥 Drag Bomb
+                </button>
+
+                <!-- Holographic Foil Toggle -->
+                <button id="holoModeBtn" class="btn-tactile bg-slate-50 text-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-bold" title="Add shiny holographic foil sheen to stickers">
+                    ✨ Holo
+                </button>
+
+                <!-- Random Tilt Toggle -->
+                <button id="tiltModeBtn" class="btn-tactile active-tool bg-slate-50 text-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-bold" title="Give stickers a natural slight tilt">
+                    📐 Tilt
+                </button>
+            </div>
+        </div>
+
+        <!-- Row 2: Scrollable Sticker Sheet -->
+        <div id="stickerTray" class="tray-scroll flex items-center gap-2.5 overflow-x-auto pb-2 pt-1 px-1">
+            <!-- Populated by JS with crisp vinyl-styled sticker buttons -->
+        </div>
+    </section>
+
+    <!-- =========================================================
+         CUSTOM MODAL (NO ALERT / CONFIRM)
+         ========================================================= -->
+    <div id="modalOverlay" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white border-[3px] border-slate-800 rounded-3xl p-6 max-w-sm w-full shadow-[0_8px_0_#1e293b] text-center">
+            <div id="modalIcon" class="text-5xl mb-2">🎉</div>
+            <h2 id="modalTitle" class="font-display text-2xl font-bold text-slate-900">Wall Covered!</h2>
+            <p id="modalMessage" class="text-sm text-slate-600 mt-2 leading-relaxed">
+                You turned a blank wall into a certified sticker-bombed masterpiece!
+            </p>
+            <div id="modalActions" class="flex items-center justify-center gap-3 mt-5">
+                <!-- Buttons injected dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =====================================================================
+           STICKER BOMB — COMPLETE GAME ENGINE
+           ===================================================================== */
+
+        // ---------------------------------------------------------------------
+        // 1. STICKER CATALOG & WALL THEMES
+        // ---------------------------------------------------------------------
+        const STICKER_CATEGORIES = [
+            {
+                id: 'street',
+                label: '⚡ Street',
+                items: [
+                    { id: 'bolt', type: 'emoji', content: '⚡' },
+                    { id: 'fire', type: 'emoji', content: '🔥' },
+                    { id: 'skate', type: 'emoji', content: '🛹' },
+                    { id: 'alien', type: 'emoji', content: '👾' },
+                    { id: 'cool_badge', type: 'badge', text: 'RAD!', bg: '#ff4d6d', fg: '#ffffff', shape: 'pill' },
+                    { id: 'star', type: 'emoji', content: '⭐' },
+                    { id: 'boom', type: 'emoji', content: '💥' },
+                    { id: 'crown', type: 'emoji', content: '👑' },
+                    { id: 'spray', type: 'badge', text: 'BOMB!', bg: '#ffb703', fg: '#1e293b', shape: 'burst' },
+                    { id: 'skull', type: 'emoji', content: '💀' },
+                    { id: 'shades', type: 'emoji', content: '😎' },
+                    { id: 'peace', type: 'emoji', content: '✌️' }
+                ]
+            },
+            {
+                id: 'cute',
+                label: '🐸 Critters',
+                items: [
+                    { id: 'frog', type: 'emoji', content: '🐸' },
+                    { id: 'cat', type: 'emoji', content: '🐱' },
+                    { id: 'ghost', type: 'emoji', content: '👻' },
+                    { id: 'dino', type: 'emoji', content: '🦖' },
+                    { id: 'shroom', type: 'emoji', content: '🍄' },
+                    { id: 'duck', type: 'emoji', content: '🦆' },
+                    { id: 'bee', type: 'emoji', content: '🐝' },
+                    { id: 'unicorn', type: 'emoji', content: '🦄' },
+                    { id: 'bear', type: 'emoji', content: '🧸' },
+                    { id: 'paw', type: 'emoji', content: '🐾' },
+                    { id: 'cute_badge', type: 'badge', text: 'MEOW', bg: '#ff8fab', fg: '#ffffff', shape: 'pill' },
+                    { id: 'butterfly', type: 'emoji', content: '🦋' }
+                ]
+            },
+            {
+                id: 'snacks',
+                label: '🍕 Snacks',
+                items: [
+                    { id: 'pizza', type: 'emoji', content: '🍕' },
+                    { id: 'boba', type: 'emoji', content: '🧋' },
+                    { id: 'donut', type: 'emoji', content: '🍩' },
+                    { id: 'ramen', type: 'emoji', content: '🍜' },
+                    { id: 'burger', type: 'emoji', content: '🍔' },
+                    { id: 'taco', type: 'emoji', content: '🌮' },
+                    { id: 'icecream', type: 'emoji', content: '🍦' },
+                    { id: 'strawberry', type: 'emoji', content: '🍓' },
+                    { id: 'coffee', type: 'emoji', content: '☕' },
+                    { id: 'sushi', type: 'emoji', content: '🍣' },
+                    { id: 'yum_badge', type: 'badge', text: 'YUM!', bg: '#06d6a0', fg: '#1e293b', shape: 'pill' },
+                    { id: 'cherry', type: 'emoji', content: '🍒' }
+                ]
+            },
+            {
+                id: 'retro',
+                label: '🕹️ Retro',
+                items: [
+                    { id: 'gamepad', type: 'emoji', content: '🕹️' },
+                    { id: 'cassette', type: 'emoji', content: '📼' },
+                    { id: 'ufo', type: 'emoji', content: '🛸' },
+                    { id: 'rocket', type: 'emoji', content: '🚀' },
+                    { id: 'cd', type: 'emoji', content: '💿' },
+                    { id: 'floppy', type: 'emoji', content: '💾' },
+                    { id: 'rainbow', type: 'emoji', content: '🌈' },
+                    { id: 'heart', type: 'emoji', content: '💖' },
+                    { id: 'gem', type: 'emoji', content: '💎' },
+                    { id: 'wow_badge', type: 'badge', text: '90s!', bg: '#8338ec', fg: '#ffffff', shape: 'burst' },
+                    { id: 'planet', type: 'emoji', content: '🪐' },
+                    { id: 'sparkles', type: 'emoji', content: '✨' }
+                ]
+            }
+        ];
+
+        // Flat list of all stickers for Random Mode
+        const ALL_STICKERS = STICKER_CATEGORIES.flatMap(cat => cat.items);
+
+        // Wall background styles
+        const WALL_STYLES = [
+            { id: 'concrete', name: 'Concrete', base: '#e5e7eb' },
+            { id: 'brick', name: 'Brick', base: '#c2594a' },
+            { id: 'tile', name: 'Subway Tile', base: '#f8fafc' },
+            { id: 'cork', name: 'Corkboard', base: '#d4a373' },
+            { id: 'locker', name: 'Dark Locker', base: '#1e293b' }
+        ];
+
+        // Size multipliers (relative to canvas shortest dimension for responsiveness)
+        const SIZE_MAP = {
+            sm: 0.11,
+            md: 0.16,
+            lg: 0.23,
+            xl: 0.31
+        };
+
+        // Coverage milestone ranks
+        const RANKS = [
+            { min: 0, label: 'Blank Canvas', color: '#e2e8f0' },
+            { min: 10, label: 'Warming Up', color: '#bae6fd' },
+            { min: 30, label: 'Sticker Fan', color: '#fde68a' },
+            { min: 55, label: 'Street Artist', color: '#fbcfe8' },
+            { min: 80, label: 'Sticker Fiend', color: '#c4b5fd' },
+            { min: 95, label: 'WALL MASTER! 👑', color: '#6ee7b7' }
+        ];
+
+        // ---------------------------------------------------------------------
+        // 2. GAME STATE
+        // ---------------------------------------------------------------------
+        const state = {
+            activeCategory: 'street',
+            selectedSticker: STICKER_CATEGORIES[0].items[0],
+            sizeKey: 'md',
+            randomMode: false,
+            dragMode: false,
+            holoMode: false,
+            tiltMode: true,
+            soundEnabled: true,
+            wallStyleIndex: 0,
+
+            // Placed stickers stored in normalized coordinates (0..1) so resizing preserves layout!
+            placedStickers: [],
+
+            // Pointer & interaction state
+            pointer: { x: -999, y: -999, inside: false, down: false },
+            previewAngle: 0,
+            lastDragPos: { x: 0, y: 0 },
+
+            // Coverage tracking
+            coverage: 0,
+            lastRankIndex: 0,
+            celebratedVictory: false,
+
+            // Confetti particles for victory
+            confetti: []
+        };
+
+        // ---------------------------------------------------------------------
+        // 3. CANVAS & CACHING SETUP
+        // ---------------------------------------------------------------------
+        const wallContainer = document.getElementById('wallContainer');
+        const wallCanvas = document.getElementById('wallCanvas');
+        const ctx = wallCanvas.getContext('2d');
+
+        // Offscreen canvas for caching static settled stickers (keeps 60fps even with 500+ stickers)
+        const staticLayer = document.createElement('canvas');
+        const staticCtx = staticLayer.getContext('2d');
+
+        // Offscreen low-res canvas to accurately calculate wall coverage %
+        const COV_W = 160;
+        const COV_H = 100;
+        const covCanvas = document.createElement('canvas');
+        covCanvas.width = COV_W;
+        covCanvas.height = COV_H;
+        const covCtx = covCanvas.getContext('2d', { willReadFrequently: true });
+
+        // Cache of rendered die-cut vinyl sticker stamps: key -> offscreen canvas
+        const stampCache = new Map();
+
+        let wallWidth = 800;
+        let wallHeight = 500;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        // ---------------------------------------------------------------------
+        // 4. PROCEDURAL SOUND ENGINE (TONE.JS)
+        // ---------------------------------------------------------------------
+        let audioReady = false;
+        let slapNoise, slapPop, chimeSynth;
+
+        function initAudio() {
+            if (audioReady) return;
+            try {
+                Tone.start();
+                // Tactile paper/vinyl slap sound
+                slapNoise = new Tone.NoiseSynth({
+                    noise: { type: 'pink' },
+                    envelope: { attack: 0.002, decay: 0.055, sustain: 0 }
+                }).toDestination();
+                slapNoise.volume.value = -14;
+
+                // Bouncy sticker pop
+                slapPop = new Tone.MembraneSynth({
+                    pitchDecay: 0.03,
+                    octaves: 3,
+                    envelope: { attack: 0.002, decay: 0.09, sustain: 0 }
+                }).toDestination();
+                slapPop.volume.value = -12;
+
+                // Milestone & Victory chime
+                chimeSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.01, decay: 0.25, sustain: 0.05, release: 0.4 }
+                }).toDestination();
+                chimeSynth.volume.value = -10;
+
+                audioReady = true;
+            } catch (err) {
+                console.warn('Audio init skipped:', err);
+            }
+        }
+
+        function playSlapSound(isHolo) {
+            if (!state.soundEnabled) return;
+            initAudio();
+            if (!audioReady) return;
+            try {
+                const now = Tone.now();
+                slapNoise.triggerAttackRelease('32n', now);
+                const notes = ['C4', 'D4', 'E4', 'G4', 'A4'];
+                const note = notes[Math.floor(Math.random() * notes.length)];
+                slapPop.triggerAttackRelease(note, '32n', now);
+                if (isHolo) {
+                    chimeSynth.triggerAttackRelease(['E6', 'B6'], '32n', now + 0.02);
+                }
+            } catch (e) {}
+        }
+
+        function playUndoSound() {
+            if (!state.soundEnabled || !audioReady) return;
+            try {
+                slapPop.triggerAttackRelease('A2', '16n');
+            } catch (e) {}
+        }
+
+        function playMilestoneSound(isVictory = false) {
+            if (!state.soundEnabled) return;
+            initAudio();
+            if (!audioReady) return;
+            try {
+                const now = Tone.now();
+                if (isVictory) {
+                    chimeSynth.triggerAttackRelease(['C5', 'E5', 'G5'], '8n', now);
+                    chimeSynth.triggerAttackRelease(['E5', 'G5', 'B5'], '8n', now + 0.14);
+                    chimeSynth.triggerAttackRelease(['G5', 'B5', 'C6', 'E6'], '4n', now + 0.28);
+                } else {
+                    chimeSynth.triggerAttackRelease(['C5', 'G5'], '16n', now);
+                    chimeSynth.triggerAttackRelease(['E5', 'C6'], '8n', now + 0.09);
+                }
+            } catch (e) {}
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. DIE-CUT VINYL STICKER GENERATOR
+        // ---------------------------------------------------------------------
+        /**
+         * Generates a crisp, realistic die-cut vinyl sticker offscreen canvas
+         * with a thick white border, subtle gloss, or holographic foil sheen.
+         */
+        function getStickerStamp(sticker, isHolo) {
+            const cacheKey = `${sticker.id}_${isHolo ? 'holo' : 'std'}`;
+            if (stampCache.has(cacheKey)) {
+                return stampCache.get(cacheKey);
+            }
+
+            const S = 180; // High-res stamp canvas size
+            const c = document.createElement('canvas');
+            c.width = S;
+            c.height = S;
+            const g = c.getContext('2d');
+
+            // Step A: Draw raw sticker artwork onto a temporary canvas
+            const art = document.createElement('canvas');
+            art.width = S;
+            art.height = S;
+            const ag = art.getContext('2d');
+
+            if (sticker.type === 'emoji') {
+                ag.font = '106px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+                ag.textAlign = 'center';
+                ag.textBaseline = 'middle';
+                ag.fillText(sticker.content, S / 2, S / 2 + 6);
+            } else if (sticker.type === 'badge') {
+                ag.save();
+                ag.translate(S / 2, S / 2);
+
+                if (sticker.shape === 'burst') {
+                    // Spiky comic burst badge
+                    ag.beginPath();
+                    const spikes = 14;
+                    const outerR = 66;
+                    const innerR = 50;
+                    for (let i = 0; i < spikes * 2; i++) {
+                        const r = i % 2 === 0 ? outerR : innerR;
+                        const a = (i * Math.PI) / spikes;
+                        const x = Math.cos(a) * r;
+                        const y = Math.sin(a) * r;
+                        if (i === 0) ag.moveTo(x, y);
+                        else ag.lineTo(x, y);
+                    }
+                    ag.closePath();
+                    ag.fillStyle = sticker.bg;
+                    ag.fill();
+                    ag.lineWidth = 5;
+                    ag.strokeStyle = '#1e293b';
+                    ag.stroke();
+                } else {
+                    // Rounded vinyl pill badge
+                    const bw = 128;
+                    const bh = 68;
+                    const rad = 24;
+                    ag.beginPath();
+                    ag.roundRect(-bw / 2, -bh / 2, bw, bh, rad);
+                    ag.fillStyle = sticker.bg;
+                    ag.fill();
+                    ag.lineWidth = 5;
+                    ag.strokeStyle = '#1e293b';
+                    ag.stroke();
+                }
+
+                // Badge Text
+                ag.font = '700 32px "Fredoka", sans-serif';
+                ag.fillStyle = sticker.fg;
+                ag.textAlign = 'center';
+                ag.textBaseline = 'middle';
+                ag.fillText(sticker.text, 0, 2);
+                ag.restore();
+            }
+
+            // Step B: Create pure white silhouette of the artwork for the die-cut vinyl border
+            const sil = document.createElement('canvas');
+            sil.width = S;
+            sil.height = S;
+            const sg = sil.getContext('2d');
+            sg.drawImage(art, 0, 0);
+            sg.globalCompositeOperation = 'source-in';
+            sg.fillStyle = '#ffffff';
+            sg.fillRect(0, 0, S, S);
+
+            // Step C: Stamp the white silhouette in a ring to form a thick die-cut border
+            const borderThickness = 11;
+            const steps = 20;
+            for (let i = 0; i < steps; i++) {
+                const angle = (i / steps) * Math.PI * 2;
+                g.drawImage(
+                    sil,
+                    Math.cos(angle) * borderThickness,
+                    Math.sin(angle) * borderThickness
+                );
+            }
+            // Fill center gaps
+            g.drawImage(sil, 0, 0);
+
+            // Step D: Draw crisp artwork on top of the white vinyl backing
+            g.drawImage(art, 0, 0);
+
+            // Step E: Add glossy vinyl highlight or holographic foil overlay clipped to sticker shape
+            g.save();
+            g.globalCompositeOperation = 'source-atop';
+            if (isHolo) {
+                const holoGrad = g.createLinearGradient(0, 0, S, S);
+                holoGrad.addColorStop(0.0, 'rgba(255, 80, 180, 0.36)');
+                holoGrad.addColorStop(0.25, 'rgba(255, 240, 90, 0.32)');
+                holoGrad.addColorStop(0.5, 'rgba(80, 255, 210, 0.36)');
+                holoGrad.addColorStop(0.75, 'rgba(120, 160, 255, 0.38)');
+                holoGrad.addColorStop(1.0, 'rgba(255, 100, 230, 0.36)');
+                g.fillStyle = holoGrad;
+                g.fillRect(0, 0, S, S);
+
+                // Diagonal sparkle gleam
+                const shine = g.createLinearGradient(0, 0, S, S);
+                shine.addColorStop(0.35, 'rgba(255,255,255,0)');
+                shine.addColorStop(0.48, 'rgba(255,255,255,0.55)');
+                shine.addColorStop(0.54, 'rgba(255,255,255,0)');
+                g.fillStyle = shine;
+                g.fillRect(0, 0, S, S);
+            } else {
+                // Subtle realistic vinyl gloss
+                const gloss = g.createLinearGradient(0, 0, S, S);
+                gloss.addColorStop(0.0, 'rgba(255,255,255,0.22)');
+                gloss.addColorStop(0.45, 'rgba(255,255,255,0.0)');
+                gloss.addColorStop(0.55, 'rgba(0,0,0,0.03)');
+                gloss.addColorStop(1.0, 'rgba(0,0,0,0.08)');
+                g.fillStyle = gloss;
+                g.fillRect(0, 0, S, S);
+            }
+            g.restore();
+
+            stampCache.set(cacheKey, c);
+            return c;
+        }
+
+        // ---------------------------------------------------------------------
+        // 6. PROCEDURAL WALL TEXTURES
+        // ---------------------------------------------------------------------
+        function drawWallBackground(targetCtx, w, h) {
+            const style = WALL_STYLES[state.wallStyleIndex];
+            targetCtx.save();
+            targetCtx.fillStyle = style.base;
+            targetCtx.fillRect(0, 0, w, h);
+
+            if (style.id === 'concrete') {
+                // Subtle architectural concrete panels & grain
+                targetCtx.strokeStyle = 'rgba(0,0,0,0.05)';
+                targetCtx.lineWidth = 2;
+                const panelW = Math.max(120, w / 4);
+                const panelH = Math.max(100, h / 3);
+                for (let x = panelW; x < w; x += panelW) {
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(x, 0);
+                    targetCtx.lineTo(x, h);
+                    targetCtx.stroke();
+                }
+                for (let y = panelH; y < h; y += panelH) {
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(0, y);
+                    targetCtx.lineTo(w, y);
+                    targetCtx.stroke();
+                }
+                // Subtle rivet dots
+                targetCtx.fillStyle = 'rgba(0,0,0,0.09)';
+                for (let x = 18; x < w; x += panelW) {
+                    for (let y = 18; y < h; y += panelH) {
+                        targetCtx.beginPath();
+                        targetCtx.arc(x, y, 3, 0, Math.PI * 2);
+                        targetCtx.fill();
+                    }
+                }
+            } else if (style.id === 'brick') {
+                // Classic urban brick pattern
+                const bw = 64;
+                const bh = 28;
+                targetCtx.strokeStyle = 'rgba(245, 235, 224, 0.45)';
+                targetCtx.lineWidth = 3;
+                for (let row = 0; row * bh < h; row++) {
+                    const y = row * bh;
+                    const offset = (row % 2) * (bw / 2);
+                    for (let x = -offset; x < w; x += bw) {
+                        // Slight natural color variation per brick
+                        const shade = ((row * 7 + Math.floor(x / bw) * 13) % 5) * 6 - 12;
+                        targetCtx.fillStyle = `rgb(${194 + shade}, ${89 + shade}, ${74 + shade})`;
+                        targetCtx.fillRect(x + 1.5, y + 1.5, bw - 3, bh - 3);
+                    }
+                }
+            } else if (style.id === 'tile') {
+                // Glossy white subway tiles
+                const tw = 70;
+                const th = 34;
+                targetCtx.strokeStyle = '#cbd5e1';
+                targetCtx.lineWidth = 2;
+                for (let row = 0; row * th < h; row++) {
+                    const y = row * th;
+                    const offset = (row % 2) * (tw / 2);
+                    for (let x = -offset; x < w; x += tw) {
+                        targetCtx.strokeRect(x, y, tw, th);
+                    }
+                }
+            } else if (style.id === 'cork') {
+                // Warm speckled corkboard
+                for (let i = 0; i < 650; i++) {
+                    const rx = ((i * 733) % 997) / 997 * w;
+                    const ry = ((i * 419) % 991) / 991 * h;
+                    targetCtx.fillStyle = i % 2 === 0 ? 'rgba(139, 90, 43, 0.16)' : 'rgba(255, 240, 210, 0.22)';
+                    targetCtx.fillRect(rx, ry, 3, 3);
+                }
+            } else if (style.id === 'locker') {
+                // Sleek dark metal locker with vents
+                targetCtx.strokeStyle = 'rgba(255,255,255,0.06)';
+                targetCtx.lineWidth = 3;
+                const colW = Math.max(140, w / 4);
+                for (let x = colW; x < w; x += colW) {
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(x, 0);
+                    targetCtx.lineTo(x, h);
+                    targetCtx.stroke();
+                }
+                // Locker louver vents near top
+                targetCtx.fillStyle = 'rgba(0,0,0,0.35)';
+                for (let x = colW * 0.25; x < w; x += colW) {
+                    for (let v = 0; v < 4; v++) {
+                        targetCtx.beginPath();
+                        targetCtx.roundRect(x, 22 + v * 12, colW * 0.5, 5, 3);
+                        targetCtx.fill();
+                    }
+                }
+            }
+
+            // Subtle inner vignette shadow for depth
+            const vig = targetCtx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.78);
+            vig.addColorStop(0, 'rgba(0,0,0,0)');
+            vig.addColorStop(1, 'rgba(0,0,0,0.12)');
+            targetCtx.fillStyle = vig;
+            targetCtx.fillRect(0, 0, w, h);
+
+            targetCtx.restore();
+        }
+
+        // ---------------------------------------------------------------------
+        // 7. STICKER RENDERING & COVERAGE CALCULATION
+        // ---------------------------------------------------------------------
+        function drawSingleSticker(targetCtx, item, scaleBoost = 1, alpha = 1) {
+            const stamp = getStickerStamp(item.sticker, item.isHolo);
+            const px = item.nx * wallWidth;
+            const py = item.ny * wallHeight;
+            const baseDim = Math.min(wallWidth, wallHeight);
+            const drawSize = baseDim * item.sizeRatio * scaleBoost;
+
+            targetCtx.save();
+            targetCtx.globalAlpha = alpha;
+            targetCtx.translate(px, py);
+            targetCtx.rotate(item.angle);
+
+            // Realistic vinyl drop shadow
+            targetCtx.shadowColor = 'rgba(15, 23, 42, 0.28)';
+            targetCtx.shadowBlur = scaleBoost > 1.02 ? 14 : 6;
+            targetCtx.shadowOffsetX = scaleBoost > 1.02 ? 4 : 2;
+            targetCtx.shadowOffsetY = scaleBoost > 1.02 ? 8 : 3;
+
+            targetCtx.drawImage(stamp, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+            targetCtx.restore();
+        }
+
+        /**
+         * Redraws the static cached wall + all settled stickers.
+         * Called on resize, undo, clear, or wall texture change.
+         */
+        function rebuildStaticLayer() {
+            staticCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            drawWallBackground(staticCtx, wallWidth, wallHeight);
+
+            // Also rebuild coverage tracker
+            covCtx.clearRect(0, 0, COV_W, COV_H);
+
+            for (const item of state.placedStickers) {
+                if (item.settled) {
+                    drawSingleSticker(staticCtx, item, 1, 1);
+                }
+                stampCoverageMask(item);
+            }
+            recomputeCoveragePercent();
+        }
+
+        /**
+         * Stamps a rough silhouette of the placed sticker onto the offscreen coverage canvas.
+         */
+        function stampCoverageMask(item) {
+            const cx = item.nx * COV_W;
+            const cy = item.ny * COV_H;
+            const minCov = Math.min(COV_W, COV_H);
+            // Slightly conservative radius (~36% of sticker box) matches actual opaque vinyl area
+            const radius = (minCov * item.sizeRatio) * 0.37;
+
+            covCtx.save();
+            covCtx.fillStyle = '#000000';
+            covCtx.beginPath();
+            covCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+            covCtx.fill();
+            covCtx.restore();
+        }
+
+        function recomputeCoveragePercent() {
+            const imgData = covCtx.getImageData(0, 0, COV_W, COV_H).data;
+            let covered = 0;
+            const total = COV_W * COV_H;
+            for (let i = 3; i < imgData.length; i += 4) {
+                if (imgData[i] > 10) covered++;
+            }
+            const pct = Math.min(100, Math.round((covered / total) * 100));
+            state.coverage = pct;
+            updateHUD();
+        }
+
+        // ---------------------------------------------------------------------
+        // 8. CORE GAMEPLAY: PLACING STICKERS
+        // ---------------------------------------------------------------------
+        function getNextAngle() {
+            if (!state.tiltMode) return 0;
+            return (Math.random() - 0.5) * 0.65; // roughly -18° to +18°
+        }
+
+        function placeStickerAt(clientX, clientY) {
+            const rect = wallCanvas.getBoundingClientRect();
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+
+            if (x < 0 || x > wallWidth || y < 0 || y > wallHeight) return;
+
+            const chosenSticker = state.randomMode
+                ? ALL_STICKERS[Math.floor(Math.random() * ALL_STICKERS.length)]
+                : state.selectedSticker;
+
+            const item = {
+                sticker: chosenSticker,
+                nx: x / wallWidth,
+                ny: y / wallHeight,
+                sizeRatio: SIZE_MAP[state.sizeKey],
+                angle: state.previewAngle,
+                isHolo: state.holoMode,
+                placedAt: performance.now(),
+                settled: false
+            };
+
+            state.placedStickers.push(item);
+            stampCoverageMask(item);
+            recomputeCoveragePercent();
+            playSlapSound(item.isHolo);
+
+            // Hide empty wall hint
+            const hint = document.getElementById('emptyHint');
+            if (hint && hint.style.opacity !== '0') {
+                hint.style.opacity = '0';
+            }
+
+            // Prepare next tilt & random sticker preview
+            state.previewAngle = getNextAngle();
+            if (state.randomMode) {
+                state.selectedSticker = ALL_STICKERS[Math.floor(Math.random() * ALL_STICKERS.length)];
+            }
+        }
+
+        function undoLastSticker() {
+            if (state.placedStickers.length === 0) {
+                showToast('Nothing to undo!');
+                return;
+            }
+            state.placedStickers.pop();
+            // Mark remaining stickers settled for instant clean redraw
+            for (const s of state.placedStickers) s.settled = true;
+            rebuildStaticLayer();
+            playUndoSound();
+
+            if (state.placedStickers.length === 0) {
+                document.getElementById('emptyHint').style.opacity = '1';
+            }
+        }
+
+        function clearWall() {
+            state.placedStickers = [];
+            state.coverage = 0;
+            state.lastRankIndex = 0;
+            state.celebratedVictory = false;
+            rebuildStaticLayer();
+            document.getElementById('emptyHint').style.opacity = '1';
+            showToast('Fresh blank wall ready!');
+        }
+
+        // ---------------------------------------------------------------------
+        // 9. HUD UPDATES, MILESTONES & CONFETTI
+        // ---------------------------------------------------------------------
+        function updateHUD() {
+            const count = state.placedStickers.length;
+            document.getElementById('stickerCountDesktop').textContent = count;
+            document.getElementById('stickerCountMobile').textContent = count;
+            document.getElementById('coveragePercent').textContent = state.coverage;
+            document.getElementById('coverageBar').style.width = `${state.coverage}%`;
+
+            // Determine current rank
+            let rankIdx = 0;
+            for (let i = RANKS.length - 1; i >= 0; i--) {
+                if (state.coverage >= RANKS[i].min) {
+                    rankIdx = i;
+                    break;
+                }
+            }
+
+            const rank = RANKS[rankIdx];
+            const badge = document.getElementById('rankBadge');
+            badge.textContent = rank.label;
+            badge.style.backgroundColor = rank.color;
+
+            // Trigger milestone celebration when crossing upward
+            if (rankIdx > state.lastRankIndex) {
+                state.lastRankIndex = rankIdx;
+                if (state.coverage >= 95 && !state.celebratedVictory) {
+                    state.celebratedVictory = true;
+                    playMilestoneSound(true);
+                    spawnConfetti();
+                    openVictoryModal();
+                } else {
+                    playMilestoneSound(false);
+                    showToast(`Rank Up: ${rank.label}!`);
+                }
+            }
+        }
+
+        function spawnConfetti() {
+            const colors = ['#ff4d6d', '#ffb703', '#06d6a0', '#3a86ff', '#8338ec', '#ffffff'];
+            for (let i = 0; i < 90; i++) {
+                state.confetti.push({
+                    x: wallWidth * (0.1 + Math.random() * 0.8),
+                    y: -10 - Math.random() * 60,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: 2 + Math.random() * 4,
+                    size: 6 + Math.random() * 6,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    rot: Math.random() * Math.PI * 2,
+                    vrot: (Math.random() - 0.5) * 0.25
+                });
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 10. ANIMATION LOOP (60 FPS)
+        // ---------------------------------------------------------------------
+        function animate(now) {
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // 1. Draw cached wall + settled stickers
+            ctx.drawImage(staticLayer, 0, 0, wallWidth, wallHeight);
+
+            // 2. Animate freshly slapped stickers (bouncy slap-down for 220ms)
+            const animDuration = 220;
+            for (const item of state.placedStickers) {
+                if (!item.settled) {
+                    const elapsed = now - item.placedAt;
+                    if (elapsed >= animDuration) {
+                        item.settled = true;
+                        // Commit permanently to staticLayer
+                        staticCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                        drawSingleSticker(staticCtx, item, 1, 1);
+                        drawSingleSticker(ctx, item, 1, 1);
+                    } else {
+                        // Overshoot ease-out bounce: starts big (1.35x) and slaps down to 1.0x
+                        const t = elapsed / animDuration;
+                        const scale = 1 + Math.pow(1 - t, 2) * 0.36 * Math.cos(t * Math.PI * 1.5);
+                        drawSingleSticker(ctx, item, Math.max(0.95, scale), 1);
+                    }
+                }
+            }
+
+            // 3. Draw live floating ghost sticker under desktop cursor
+            if (state.pointer.inside && !state.pointer.down) {
+                const ghost = {
+                    sticker: state.selectedSticker,
+                    nx: state.pointer.x / wallWidth,
+                    ny: state.pointer.y / wallHeight,
+                    sizeRatio: SIZE_MAP[state.sizeKey],
+                    angle: state.previewAngle,
+                    isHolo: state.holoMode
+                };
+                drawSingleSticker(ctx, ghost, 1.06, 0.72);
+            }
+
+            // 4. Update & draw victory confetti
+            if (state.confetti.length > 0) {
+                for (let i = state.confetti.length - 1; i >= 0; i--) {
+                    const p = state.confetti[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.08;
+                    p.rot += p.vrot;
+
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate(p.rot);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+                    ctx.restore();
+
+                    if (p.y > wallHeight + 20) {
+                        state.confetti.splice(i, 1);
+                    }
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // ---------------------------------------------------------------------
+        // 11. RESPONSIVE CANVAS RESIZING
+        // ---------------------------------------------------------------------
+        function resizeCanvas() {
+            const rect = wallContainer.getBoundingClientRect();
+            wallWidth = Math.max(200, Math.floor(rect.width));
+            wallHeight = Math.max(200, Math.floor(rect.height));
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            wallCanvas.width = wallWidth * dpr;
+            wallCanvas.height = wallHeight * dpr;
+
+            staticLayer.width = wallWidth * dpr;
+            staticLayer.height = wallHeight * dpr;
+
+            // Mark all existing stickers settled and redraw cleanly at new dimensions
+            for (const s of state.placedStickers) s.settled = true;
+            rebuildStaticLayer();
+        }
+
+        // ---------------------------------------------------------------------
+        // 12. UI BUILDING & EVENT LISTENERS
+        // ---------------------------------------------------------------------
+        function renderCategoryTabs() {
+            const container = document.getElementById('categoryTabs');
+            container.innerHTML = '';
+            STICKER_CATEGORIES.forEach(cat => {
+                const btn = document.createElement('button');
+                btn.className = `btn-tactile rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold ${
+                    state.activeCategory === cat.id
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
+                }`;
+                btn.textContent = cat.label;
+                btn.addEventListener('click', () => {
+                    state.activeCategory = cat.id;
+                    renderCategoryTabs();
+                    renderStickerTray();
+                });
+                container.appendChild(btn);
+            });
+        }
+
+        function renderStickerTray() {
+            const tray = document.getElementById('stickerTray');
+            tray.innerHTML = '';
+            const category = STICKER_CATEGORIES.find(c => c.id === state.activeCategory);
+            if (!category) return;
+
+            category.items.forEach(sticker => {
+                const btn = document.createElement('button');
+                const isSelected = !state.randomMode && state.selectedSticker.id === sticker.id;
+                btn.className = `sticker-btn w-16 h-16 sm:w-[70px] sm:h-[70px] flex items-center justify-center p-1.5 ${
+                    isSelected ? 'selected' : ''
+                }`;
+                btn.title = 'Click to select sticker';
+
+                // Render miniature crisp vinyl preview using our stamp generator
+                const previewCanvas = document.createElement('canvas');
+                previewCanvas.width = 96;
+                previewCanvas.height = 96;
+                previewCanvas.className = 'w-full h-full object-contain pointer-events-none';
+                const pCtx = previewCanvas.getContext('2d');
+                const stamp = getStickerStamp(sticker, state.holoMode);
+                pCtx.shadowColor = 'rgba(0,0,0,0.18)';
+                pCtx.shadowBlur = 4;
+                pCtx.shadowOffsetY = 2;
+                pCtx.drawImage(stamp, 4, 4, 88, 88);
+
+                btn.appendChild(previewCanvas);
+                btn.addEventListener('click', () => {
+                    state.selectedSticker = sticker;
+                    if (state.randomMode) {
+                        state.randomMode = false;
+                        document.getElementById('randomModeBtn').classList.remove('active-tool');
+                    }
+                    state.previewAngle = getNextAngle();
+                    renderStickerTray();
+                });
+
+                tray.appendChild(btn);
+            });
+        }
+
+        // Toast Helper
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('hidden', 'toast-pop');
+            void toast.offsetWidth; // trigger reflow for animation restart
+            toast.classList.add('toast-pop');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2200);
+        }
+
+        // Custom Modal Helpers
+        function openModal({ icon, title, message, buttons }) {
+            document.getElementById('modalIcon').textContent = icon;
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalMessage').textContent = message;
+            const actions = document.getElementById('modalActions');
+            actions.innerHTML = '';
+
+            buttons.forEach(b => {
+                const btn = document.createElement('button');
+                btn.className = `btn-tactile rounded-xl px-4 py-2 text-sm font-bold ${b.classes}`;
+                btn.textContent = b.label;
+                btn.addEventListener('click', () => {
+                    closeModal();
+                    if (b.onClick) b.onClick();
+                });
+                actions.appendChild(btn);
+            });
+
+            document.getElementById('modalOverlay').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('modalOverlay').classList.add('hidden');
+        }
+
+        function openVictoryModal() {
+            openModal({
+                icon: '👑',
+                title: 'WALL MASTER!',
+                message: `Awesome! You covered ${state.coverage}% of the wall with ${state.placedStickers.length} stickers. Keep layering more or save a snapshot!`,
+                buttons: [
+                    {
+                        label: 'Keep Decorating',
+                        classes: 'bg-amber-200 text-slate-900'
+                    },
+                    {
+                        label: '📸 Save Snapshot',
+                        classes: 'bg-emerald-300 text-slate-900',
+                        onClick: saveWallSnapshot
+                    }
+                ]
+            });
+        }
+
+        function saveWallSnapshot() {
+            try {
+                // Ensure all stickers are settled onto a clean export canvas
+                const exportCanvas = document.createElement('canvas');
+                exportCanvas.width = wallWidth * dpr;
+                exportCanvas.height = wallHeight * dpr;
+                const eCtx = exportCanvas.getContext('2d');
+                eCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                drawWallBackground(eCtx, wallWidth, wallHeight);
+                for (const item of state.placedStickers) {
+                    drawSingleSticker(eCtx, item, 1, 1);
+                }
+
+                const link = document.createElement('a');
+                link.download = `sticker-bomb-wall-${state.coverage}pct.png`;
+                link.href = exportCanvas.toDataURL('image/png');
+                link.click();
+                showToast('Snapshot saved!');
+            } catch (err) {
+                showToast('Could not save image on this browser.');
+            }
+        }
+
+        function bindEvents() {
+            // Pointer / Touch events on Wall Canvas
+            wallCanvas.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                wallCanvas.setPointerCapture(e.pointerId);
+                state.pointer.down = true;
+                state.lastDragPos = { x: e.clientX, y: e.clientY };
+                placeStickerAt(e.clientX, e.clientY);
+            });
+
+            wallCanvas.addEventListener('pointermove', (e) => {
+                const rect = wallCanvas.getBoundingClientRect();
+                state.pointer.x = e.clientX - rect.left;
+                state.pointer.y = e.clientY - rect.top;
+                state.pointer.inside = true;
+
+                // Rapid-fire Drag Bomb mode
+                if (state.pointer.down && state.dragMode) {
+                    const dx = e.clientX - state.lastDragPos.x;
+                    const dy = e.clientY - state.lastDragPos.y;
+                    const spacing = Math.min(wallWidth, wallHeight) * SIZE_MAP[state.sizeKey] * 0.45;
+                    if (Math.hypot(dx, dy) >= Math.max(24, spacing)) {
+                        state.lastDragPos = { x: e.clientX, y: e.clientY };
+                        placeStickerAt(e.clientX, e.clientY);
+                    }
+                }
+            });
+
+            wallCanvas.addEventListener('pointerup', () => {
+                state.pointer.down = false;
+            });
+
+            wallCanvas.addEventListener('pointerleave', () => {
+                state.pointer.inside = false;
+                state.pointer.down = false;
+            });
+
+            // Size buttons
+            document.querySelectorAll('.size-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.sizeKey = btn.dataset.size;
+                    document.querySelectorAll('.size-btn').forEach(b => {
+                        b.classList.remove('bg-slate-800', 'text-white');
+                    });
+                    btn.classList.add('bg-slate-800', 'text-white');
+                });
+            });
+
+            // Toggle: Random Mode
+            document.getElementById('randomModeBtn').addEventListener('click', (e) => {
+                state.randomMode = !state.randomMode;
+                e.currentTarget.classList.toggle('active-tool', state.randomMode);
+                if (state.randomMode) {
+                    state.selectedSticker = ALL_STICKERS[Math.floor(Math.random() * ALL_STICKERS.length)];
+                    showToast('Random Sticker Mode ON 🎲');
+                }
+                renderStickerTray();
+            });
+
+            // Toggle: Drag Bomb Mode
+            document.getElementById('dragModeBtn').addEventListener('click', (e) => {
+                state.dragMode = !state.dragMode;
+                e.currentTarget.classList.toggle('active-tool', state.dragMode);
+                showToast(state.dragMode ? 'Drag Bomb ON — Hold & swipe to spray!' : 'Drag Bomb OFF');
+            });
+
+            // Toggle: Holographic Foil
+            document.getElementById('holoModeBtn').addEventListener('click', (e) => {
+                state.holoMode = !state.holoMode;
+                e.currentTarget.classList.toggle('active-tool', state.holoMode);
+                e.currentTarget.classList.toggle('holo-gradient', state.holoMode);
+                renderStickerTray();
+                showToast(state.holoMode ? 'Holographic Foil ON ✨' : 'Standard Vinyl');
+            });
+
+            // Toggle: Natural Tilt
+            document.getElementById('tiltModeBtn').addEventListener('click', (e) => {
+                state.tiltMode = !state.tiltMode;
+                e.currentTarget.classList.toggle('active-tool', state.tiltMode);
+                state.previewAngle = getNextAngle();
+            });
+
+            // Wall Texture Cycle
+            document.getElementById('wallStyleBtn').addEventListener('click', () => {
+                state.wallStyleIndex = (state.wallStyleIndex + 1) % WALL_STYLES.length;
+                const style = WALL_STYLES[state.wallStyleIndex];
+                document.getElementById('wallStyleLabel').textContent = style.name;
+                for (const s of state.placedStickers) s.settled = true;
+                rebuildStaticLayer();
+                showToast(`Wall changed to ${style.name}`);
+            });
+
+            // Undo
+            document.getElementById('undoBtn').addEventListener('click', undoLastSticker);
+
+            // Save Snapshot
+            document.getElementById('saveBtn').addEventListener('click', saveWallSnapshot);
+
+            // Sound Toggle
+            document.getElementById('soundBtn').addEventListener('click', (e) => {
+                state.soundEnabled = !state.soundEnabled;
+                e.currentTarget.textContent = state.soundEnabled ? '🔊' : '🔇';
+                showToast(state.soundEnabled ? 'Sound ON' : 'Sound Muted');
+            });
+
+            // Clear Wall (with custom confirmation modal)
+            document.getElementById('clearBtn').addEventListener('click', () => {
+                if (state.placedStickers.length === 0) {
+                    showToast('The wall is already blank!');
+                    return;
+                }
+                openModal({
+                    icon: '🧹',
+                    title: 'Wipe the Wall?',
+                    message: `This will peel off all ${state.placedStickers.length} stickers so you can start fresh.`,
+                    buttons: [
+                        { label: 'Cancel', classes: 'bg-slate-100 text-slate-800' },
+                        { label: 'Clear Wall', classes: 'bg-rose-400 text-white', onClick: clearWall }
+                    ]
+                });
+            });
+
+            // Keyboard Shortcuts for Desktop
+            window.addEventListener('keydown', (e) => {
+                if (e.key.toLowerCase() === 'z') undoLastSticker();
+                if (e.key.toLowerCase() === 'r') document.getElementById('randomModeBtn').click();
+                if (e.key === '[') {
+                    const order = ['sm', 'md', 'lg', 'xl'];
+                    const idx = Math.max(0, order.indexOf(state.sizeKey) - 1);
+                    document.querySelector(`.size-btn[data-size="${order[idx]}"]`).click();
+                }
+                if (e.key === ']') {
+                    const order = ['sm', 'md', 'lg', 'xl'];
+                    const idx = Math.min(order.length - 1, order.indexOf(state.sizeKey) + 1);
+                    document.querySelector(`.size-btn[data-size="${order[idx]}"]`).click();
+                }
+            });
+
+            // Handle responsive window resizing
+            window.addEventListener('resize', resizeCanvas);
+        }
+
+        // ---------------------------------------------------------------------
+        // 13. BOOTSTRAP ON WINDOW LOAD
+        // ---------------------------------------------------------------------
+        window.onload = function () {
+            state.previewAngle = getNextAngle();
+            renderCategoryTabs();
+            renderStickerTray();
+            bindEvents();
+            resizeCanvas();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
