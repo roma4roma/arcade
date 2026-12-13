@@ -1,0 +1,1429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Volcano Vigil — Eternal City</title>
+  <!-- Load Tailwind CSS for responsive layout and UI overlays -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Google Font: Inter & Space Grotesk -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+
+  <style>
+    /* Lock viewport completely to prevent scrolling or rubber-banding on tablets */
+    html, body {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #0b0f19;
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+    }
+
+    .font-display {
+      font-family: 'Space Grotesk', sans-serif;
+    }
+
+    /* Custom tactile button styling for tablet thumbs */
+    .vigil-btn {
+      position: relative;
+      border-radius: 1.5rem;
+      transition: transform 0.08s cubic-bezier(0.2, 0.8, 0.2, 1),
+                  box-shadow 0.15s ease,
+                  background 0.15s ease,
+                  border-color 0.15s ease;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .vigil-btn:active,
+    .vigil-btn.pressed {
+      transform: scale(0.96) translateY(3px);
+    }
+
+    /* Dormant state for Left/Right buttons */
+    .vigil-btn-idle {
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.98) 100%);
+      border: 3px solid rgba(71, 85, 105, 0.55);
+      box-shadow: 0 8px 0 rgba(2, 6, 23, 0.85), 0 12px 24px rgba(0, 0, 0, 0.45);
+      color: #64748b;
+    }
+
+    /* Active / Lit Left Button (Cyan-Teal Stabilizer Beacon) */
+    .vigil-btn-lit-left {
+      background: linear-gradient(180deg, #06b6d4 0%, #0284c7 100%);
+      border: 3px solid #a5f3fc;
+      box-shadow: 0 8px 0 #075985,
+                  0 0 36px rgba(6, 182, 212, 0.75),
+                  inset 0 2px 12px rgba(255, 255, 255, 0.45);
+      color: #ffffff;
+      animation: beaconPulseLeft 0.9s infinite alternate ease-in-out;
+    }
+
+    /* Active / Lit Right Button (Amber-Gold Stabilizer Beacon) */
+    .vigil-btn-lit-right {
+      background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+      border: 3px solid #fde68a;
+      box-shadow: 0 8px 0 #92400e,
+                  0 0 36px rgba(245, 158, 11, 0.75),
+                  inset 0 2px 12px rgba(255, 255, 255, 0.45);
+      color: #ffffff;
+      animation: beaconPulseRight 0.9s infinite alternate ease-in-out;
+    }
+
+    /* Error flash if player taps unlit button */
+    .vigil-btn-error {
+      background: linear-gradient(180deg, #ef4444 0%, #991b1b 100%) !important;
+      border-color: #fca5a5 !important;
+      box-shadow: 0 6px 0 #7f1d1d, 0 0 28px rgba(239, 68, 68, 0.8) !important;
+      color: #ffffff !important;
+    }
+
+    @keyframes beaconPulseLeft {
+      0% { box-shadow: 0 8px 0 #075985, 0 0 24px rgba(6, 182, 212, 0.65), inset 0 2px 10px rgba(255, 255, 255, 0.35); }
+      100% { box-shadow: 0 8px 0 #075985, 0 0 46px rgba(34, 211, 238, 0.95), inset 0 2px 16px rgba(255, 255, 255, 0.65); }
+    }
+
+    @keyframes beaconPulseRight {
+      0% { box-shadow: 0 8px 0 #92400e, 0 0 24px rgba(245, 158, 11, 0.65), inset 0 2px 10px rgba(255, 255, 255, 0.35); }
+      100% { box-shadow: 0 8px 0 #92400e, 0 0 46px rgba(251, 191, 36, 0.95), inset 0 2px 16px rgba(255, 255, 255, 0.65); }
+    }
+
+    /* Countdown ring/bar inside lit button */
+    .prompt-timer-bar {
+      transition: width 0.05s linear;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between h-full w-full bg-slate-950 text-slate-100">
+
+  <!-- MAIN GAME CANVAS WRAPPER (Fills remaining vertical space seamlessly) -->
+  <div id="canvas-wrapper" class="relative flex-1 w-full overflow-hidden">
+    <canvas id="gameCanvas" class="block w-full h-full"></canvas>
+
+    <!-- TOP FLOATING HUD -->
+    <header class="pointer-events-none absolute top-0 left-0 right-0 z-10 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-5">
+      <!-- Left HUD: Civilization Era & Progress -->
+      <div class="pointer-events-auto flex flex-col gap-1.5 rounded-2xl bg-slate-900/75 px-3.5 py-2.5 backdrop-blur-md border border-slate-700/60 shadow-lg min-w-[165px] sm:min-w-[220px]">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Civilization Era</span>
+          <span id="era-number" class="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[11px] font-bold text-indigo-300 border border-indigo-400/30">Age I</span>
+        </div>
+        <div id="era-name" class="font-display text-base sm:text-lg font-bold text-white leading-tight">
+          Stone Age
+        </div>
+        <!-- Era evolution progress bar -->
+        <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+          <div id="era-progress-bar" class="h-full rounded-full bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400 transition-all duration-300" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- Center HUD: Survival Stopwatch -->
+      <div class="flex flex-col items-center rounded-2xl bg-slate-900/80 px-4 py-2 sm:px-6 sm:py-2.5 backdrop-blur-md border border-slate-700/60 shadow-lg">
+        <span class="text-[10px] sm:text-[11px] font-semibold uppercase tracking-widest text-slate-400">Time Survived</span>
+        <div id="timer-display" class="font-display text-xl sm:text-3xl font-bold tracking-tight text-white tabular-nums">
+          00:00:00
+        </div>
+      </div>
+
+      <!-- Right HUD: Volcano Instability Meter & Audio Toggle -->
+      <div class="pointer-events-auto flex items-center gap-2">
+        <div class="flex flex-col gap-1.5 rounded-2xl bg-slate-900/75 px-3.5 py-2.5 backdrop-blur-md border border-slate-700/60 shadow-lg min-w-[140px] sm:min-w-[190px]">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Magma Pressure</span>
+            <span id="pressure-text" class="text-xs font-bold text-emerald-400 tabular-nums">0%</span>
+          </div>
+          <div class="h-2.5 w-full overflow-hidden rounded-full bg-slate-800 p-0.5">
+            <div id="pressure-bar" class="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-500 to-red-600 transition-all duration-150" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <!-- Sound Toggle Button -->
+        <button id="mute-btn" type="button" aria-label="Toggle Sound"
+          class="flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-slate-900/80 text-slate-200 backdrop-blur-md border border-slate-700/60 shadow-lg hover:bg-slate-800 active:scale-95 transition">
+          <!-- Sound On Icon -->
+          <svg id="icon-sound-on" class="h-6 w-6 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+          </svg>
+          <!-- Sound Off Icon -->
+          <svg id="icon-sound-off" class="hidden h-6 w-6 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- SUBTLE STATUS TOAST (Non-intrusive feedback message) -->
+    <div id="status-banner" class="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-10 rounded-full bg-slate-900/80 px-4 py-1.5 text-xs sm:text-sm font-medium text-slate-200 backdrop-blur-md border border-slate-700/50 opacity-0 transition-opacity duration-300 whitespace-nowrap">
+      Watch the beacons below...
+    </div>
+
+    <!-- START OVERLAY -->
+    <div id="start-overlay" class="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+      <div class="w-full max-w-md rounded-3xl bg-slate-900/95 p-6 sm:p-8 text-center border border-slate-700/80 shadow-2xl">
+        <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-red-600 shadow-lg shadow-orange-600/30">
+          <!-- Volcano SVG Emblem -->
+          <svg class="h-9 w-9 text-white" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2c.7 2.1 2.2 3.4 4.1 4.1-1.9.7-3.4 2-4.1 4.1-.7-2.1-2.2-3.4-4.1-4.1 1.9-.7 3.4-2 4.1-4.1zM7 11h10l5 11H2l5-11zm3.2 2l-2.3 5h8.2l-2.3-5h-3.6z"/>
+          </svg>
+        </div>
+        <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+          Volcano Vigil
+        </h1>
+        <p class="mt-2.5 text-sm sm:text-base text-slate-300 leading-relaxed">
+          Your city is evolving from the <span class="font-semibold text-amber-300">Stone Age</span> to the <span class="font-semibold text-cyan-300">Future Age</span> beside an active volcano.
+        </p>
+        <p class="mt-2 text-xs sm:text-sm text-slate-400 leading-relaxed">
+          Tap <strong class="text-cyan-300">LEFT</strong> or <strong class="text-amber-300">RIGHT</strong> as they randomly light up to vent magma pressure. It never gets faster—only your perseverance keeps the city alive.
+        </p>
+        <button id="start-btn" type="button"
+          class="mt-6 w-full rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 px-6 py-4 font-display text-lg font-bold text-white shadow-lg shadow-cyan-600/30 hover:from-cyan-400 hover:to-blue-500 active:scale-[0.98] transition cursor-pointer">
+          Begin the Vigil
+        </button>
+      </div>
+    </div>
+
+    <!-- GAME OVER OVERLAY -->
+    <div id="gameover-overlay" class="hidden absolute inset-0 z-30 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md">
+      <div class="w-full max-w-lg rounded-3xl bg-slate-900/95 p-6 sm:p-8 text-center border border-red-500/40 shadow-2xl">
+        <div class="mx-auto mb-3 inline-flex items-center gap-2 rounded-full bg-red-500/15 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-red-400 border border-red-500/30">
+          The Volcano Erupted
+        </div>
+        <h2 id="final-message" class="font-display text-xl sm:text-2xl font-bold text-white leading-snug mt-2">
+          Congratulations, your city survived 0 hours, 0 minutes, 0 seconds.
+        </h2>
+        <div class="mt-5 grid grid-cols-2 gap-3 rounded-2xl bg-slate-800/70 p-3.5 border border-slate-700/60 text-left">
+          <div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-400">Era Reached</div>
+            <div id="final-era" class="font-display text-sm sm:text-base font-bold text-cyan-300 mt-0.5">Stone Age</div>
+          </div>
+          <div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-400">Pulses Stabilized</div>
+            <div id="final-strikes" class="font-display text-sm sm:text-base font-bold text-amber-300 mt-0.5">0</div>
+          </div>
+        </div>
+        <button id="restart-btn" type="button"
+          class="mt-6 w-full rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 px-6 py-4 font-display text-lg font-bold text-white shadow-lg shadow-orange-600/30 hover:from-amber-400 hover:to-orange-500 active:scale-[0.98] transition cursor-pointer">
+          Rebuild &amp; Try Again
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM TABLET TOUCH CONTROLS DECK (Fixed height, big thumb targets, zero scrolling) -->
+  <section aria-label="Stabilizer Controls"
+    class="z-20 flex w-full shrink-0 items-stretch gap-3 sm:gap-5 bg-slate-950 px-3 pt-2.5 pb-4 sm:px-6 sm:pt-3 sm:pb-6 border-t border-slate-800/90"
+    style="height: clamp(118px, 21vh, 175px);">
+
+    <!-- BIG LEFT BUTTON -->
+    <button id="btn-left" type="button" aria-label="Stabilize Left"
+      class="vigil-btn vigil-btn-idle flex-1 flex flex-col items-center justify-center overflow-hidden px-4">
+      <!-- Prompt remaining time bar along top edge of button -->
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-black/25">
+        <div id="left-timer-bar" class="prompt-timer-bar h-full w-0 bg-white/90"></div>
+      </div>
+
+      <div class="flex items-center gap-3 sm:gap-4">
+        <svg class="h-9 w-9 sm:h-12 sm:w-12 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 12H5M12 19l-7-7 7-7" />
+        </svg>
+        <span class="font-display text-2xl sm:text-4xl font-extrabold tracking-wide">LEFT</span>
+      </div>
+      <span class="mt-1 text-[11px] sm:text-xs font-semibold uppercase tracking-widest opacity-65">
+        Key: ← or A
+      </span>
+    </button>
+
+    <!-- BIG RIGHT BUTTON -->
+    <button id="btn-right" type="button" aria-label="Stabilize Right"
+      class="vigil-btn vigil-btn-idle flex-1 flex flex-col items-center justify-center overflow-hidden px-4">
+      <!-- Prompt remaining time bar along top edge of button -->
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-black/25">
+        <div id="right-timer-bar" class="prompt-timer-bar h-full w-0 bg-white/90"></div>
+      </div>
+
+      <div class="flex items-center gap-3 sm:gap-4">
+        <span class="font-display text-2xl sm:text-4xl font-extrabold tracking-wide">RIGHT</span>
+        <svg class="h-9 w-9 sm:h-12 sm:w-12 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 12h14M12 5l7 7-7 7" />
+        </svg>
+      </div>
+      <span class="mt-1 text-[11px] sm:text-xs font-semibold uppercase tracking-widest opacity-65">
+        Key: → or D
+      </span>
+    </button>
+  </section>
+
+  <script>
+    /**
+     * VOLCANO VIGIL — ETERNAL CITY
+     * A contemplative perseverance game where the player maintains tectonic harmony
+     * by pressing Left or Right as they randomly light up at a steady, unchanging pace.
+     */
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. DOM ELEMENTS & CANVAS SETUP
+      // =========================================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const canvasWrapper = document.getElementById('canvas-wrapper');
+
+      const btnLeft = document.getElementById('btn-left');
+      const btnRight = document.getElementById('btn-right');
+      const leftTimerBar = document.getElementById('left-timer-bar');
+      const rightTimerBar = document.getElementById('right-timer-bar');
+
+      const eraNumberEl = document.getElementById('era-number');
+      const eraNameEl = document.getElementById('era-name');
+      const eraProgressBar = document.getElementById('era-progress-bar');
+      const timerDisplayEl = document.getElementById('timer-display');
+      const pressureTextEl = document.getElementById('pressure-text');
+      const pressureBar = document.getElementById('pressure-bar');
+      const statusBanner = document.getElementById('status-banner');
+
+      const startOverlay = document.getElementById('start-overlay');
+      const startBtn = document.getElementById('start-btn');
+      const gameoverOverlay = document.getElementById('gameover-overlay');
+      const finalMessageEl = document.getElementById('final-message');
+      const finalEraEl = document.getElementById('final-era');
+      const finalStrikesEl = document.getElementById('final-strikes');
+      const restartBtn = document.getElementById('restart-btn');
+
+      const muteBtn = document.getElementById('mute-btn');
+      const iconSoundOn = document.getElementById('icon-sound-on');
+      const iconSoundOff = document.getElementById('icon-sound-off');
+
+      // =========================================================================
+      // 2. PROCEDURAL AUDIO ENGINE (Web Audio API - Zero External Assets)
+      // =========================================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+        }
+
+        init() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                this.ctx = new AudioCtx();
+              }
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume();
+            }
+          } catch (e) {
+            // Silently ignore if audio is restricted
+          }
+        }
+
+        toggleMute() {
+          this.muted = !this.muted;
+          iconSoundOn.classList.toggle('hidden', this.muted);
+          iconSoundOff.classList.toggle('hidden', !this.muted);
+        }
+
+        // Gentle marimba/bell cue when Left or Right lights up
+        playCue(side) {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            // Left = C4 (261.63 Hz), Right = G4 (392.00 Hz)
+            osc.frequency.setValueAtTime(side === 'left' ? 293.66 : 392.00, now);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.exponentialRampToValueAtTime(0.11, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.36);
+          } catch (e) {}
+        }
+
+        // Soothing harmonic pulse when player stabilizes the volcano
+        playSuccess(side) {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const baseFreq = side === 'left' ? 440 : 523.25; // A4 or C5
+            [baseFreq, baseFreq * 1.5].forEach((freq, idx) => {
+              const osc = this.ctx.createOscillator();
+              const gain = this.ctx.createGain();
+              osc.type = idx === 0 ? 'triangle' : 'sine';
+              osc.frequency.setValueAtTime(freq, now + idx * 0.04);
+
+              gain.gain.setValueAtTime(0.001, now + idx * 0.04);
+              gain.gain.exponentialRampToValueAtTime(0.14 / (idx + 1), now + idx * 0.04 + 0.02);
+              gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.04 + 0.55);
+
+              osc.connect(gain);
+              gain.connect(this.ctx.destination);
+              osc.start(now + idx * 0.04);
+              osc.stop(now + idx * 0.04 + 0.56);
+            });
+          } catch (e) {}
+        }
+
+        // Low tectonic rumble when missed or mis-tapped
+        playRumble() {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(85, now);
+            osc.frequency.exponentialRampToValueAtTime(42, now + 0.45);
+
+            gain.gain.setValueAtTime(0.16, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.5);
+          } catch (e) {}
+        }
+
+        // Dramatic eruption boom
+        playEruption() {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            // White noise burst + sub-bass drop
+            const bufferSize = this.ctx.sampleRate * 1.8;
+            const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+              data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.55));
+            }
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = buffer;
+
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(420, now);
+            filter.frequency.exponentialRampToValueAtTime(75, now + 1.7);
+
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0.4, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 1.8);
+
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+            noise.start(now);
+          } catch (e) {}
+        }
+      }
+
+      const sound = new SoundEngine();
+
+      // =========================================================================
+      // 3. GAME CONSTANTS & CIVILIZATION ERAS
+      //    Note: Difficulty constants NEVER accelerate—pure perseverance!
+      // =========================================================================
+      const CONFIG = {
+        MIN_WAIT_BETWEEN_PROMPTS: 0.85, // seconds before next light turns on
+        MAX_WAIT_BETWEEN_PROMPTS: 1.55, // constant throughout entire game
+        PROMPT_RESPONSE_WINDOW: 2.75,   // seconds player has to press lit button (constant!)
+        PRESSURE_RELIEF_ON_HIT: 24,     // % pressure reduced on accurate press
+        PRESSURE_PENALTY_ON_MISS: 35,   // % pressure added if prompt expires (3 misses = eruption)
+        PRESSURE_PENALTY_WRONG_BTN: 22  // % pressure added if player presses unlit button
+      };
+
+      // Civilization timeline: rapidly evolves from Stone Age to Future Age and beyond
+      const ERAS = [
+        {
+          id: 1,
+          roman: 'Age I',
+          name: 'Stone Age',
+          startTime: 0,
+          skyTop: '#1e1b4b',
+          skyMid: '#7c2d12',
+          skyHorizon: '#f59e0b',
+          groundColor: '#3f2e21'
+        },
+        {
+          id: 2,
+          roman: 'Age II',
+          name: 'Classical Antiquity',
+          startTime: 15,
+          skyTop: '#1e3a8a',
+          skyMid: '#0284c7',
+          skyHorizon: '#fde68a',
+          groundColor: '#4d4432'
+        },
+        {
+          id: 3,
+          roman: 'Age III',
+          name: 'Medieval Kingdom',
+          startTime: 35,
+          skyTop: '#172554',
+          skyMid: '#3730a3',
+          skyHorizon: '#fb923c',
+          groundColor: '#2d3b2d'
+        },
+        {
+          id: 4,
+          roman: 'Age IV',
+          name: 'Industrial Revolution',
+          startTime: 60,
+          skyTop: '#0f172a',
+          skyMid: '#334155',
+          skyHorizon: '#d97706',
+          groundColor: '#27272a'
+        },
+        {
+          id: 5,
+          roman: 'Age V',
+          name: 'Modern Metropolis',
+          startTime: 95,
+          skyTop: '#090d16',
+          skyMid: '#1e293b',
+          skyHorizon: '#38bdf8',
+          groundColor: '#18181b'
+        },
+        {
+          id: 6,
+          roman: 'Age VI',
+          name: 'Future Age',
+          startTime: 140,
+          skyTop: '#050814',
+          skyMid: '#1e1b4b',
+          skyHorizon: '#22d3ee',
+          groundColor: '#0f172a'
+        },
+        {
+          id: 7,
+          roman: 'Age VII',
+          name: 'Ascendant Horizon',
+          startTime: 200,
+          skyTop: '#030712',
+          skyMid: '#311042',
+          skyHorizon: '#a855f7',
+          groundColor: '#090d16'
+        }
+      ];
+
+      // =========================================================================
+      // 4. GAME STATE
+      // =========================================================================
+      const state = {
+        mode: 'menu', // 'menu' | 'playing' | 'erupting' | 'gameover'
+        elapsedTime: 0,
+        pressure: 0, // 0 to 100
+        strikes: 0,
+        activeSide: null, // null | 'left' | 'right'
+        promptTimer: 0,
+        waitTimer: 1.0,
+        screenShake: 0,
+        eruptionProgress: 0,
+        currentEraIndex: 0,
+        particles: [],
+        energyBeams: [],
+        stars: [],
+        clouds: [],
+        buildings: [],
+        vehicles: [],
+        lastTimestamp: 0,
+        statusTimeout: null
+      };
+
+      // Generate static starfield & clouds
+      function initAtmosphere() {
+        state.stars = [];
+        for (let i = 0; i < 85; i++) {
+          state.stars.push({
+            x: Math.random(),
+            y: Math.random() * 0.58,
+            size: Math.random() * 1.8 + 0.5,
+            twinkleOffset: Math.random() * Math.PI * 2
+          });
+        }
+        state.clouds = [];
+        for (let i = 0; i < 6; i++) {
+          state.clouds.push({
+            x: Math.random(),
+            y: 0.12 + Math.random() * 0.25,
+            width: 0.1 + Math.random() * 0.14,
+            speed: 0.004 + Math.random() * 0.006
+          });
+        }
+      }
+
+      // =========================================================================
+      // 5. PROCEDURAL CITY ARCHITECTURE GENERATOR
+      // =========================================================================
+      function buildCityForEra(eraIdx) {
+        // Add new architectural structures as each era unlocks while evolving existing skyline
+        const addBuilding = (b) => {
+          state.buildings.push({
+            spawnAnim: 0, // 0 -> 1 smooth rise animation
+            ...b
+          });
+        };
+
+        if (eraIdx === 0) {
+          // STONE AGE: Campfires, tents, megaliths
+          state.buildings = [];
+          addBuilding({ type: 'megalith', rx: 0.44, w: 0.025, h: 0.07, color: '#57534e' });
+          addBuilding({ type: 'tent', rx: 0.49, w: 0.055, h: 0.055, color: '#b45309' });
+          addBuilding({ type: 'campfire', rx: 0.57, w: 0.03, h: 0.03, color: '#f97316' });
+          addBuilding({ type: 'tent', rx: 0.63, w: 0.06, h: 0.06, color: '#92400e' });
+          addBuilding({ type: 'megalith', rx: 0.72, w: 0.035, h: 0.09, color: '#44403c' });
+          addBuilding({ type: 'tent', rx: 0.79, w: 0.05, h: 0.05, color: '#a16207' });
+          addBuilding({ type: 'campfire', rx: 0.87, w: 0.03, h: 0.03, color: '#fb923c' });
+        } else if (eraIdx === 1) {
+          // CLASSICAL ANTIQUITY: Marble temple, ziggurat, columns
+          state.buildings = state.buildings.filter(b => b.type === 'megalith');
+          addBuilding({ type: 'temple', rx: 0.46, w: 0.09, h: 0.11, color: '#e7e5e4' });
+          addBuilding({ type: 'ziggurat', rx: 0.58, w: 0.11, h: 0.14, color: '#d6d3d1' });
+          addBuilding({ type: 'aqueduct', rx: 0.72, w: 0.12, h: 0.08, color: '#cbd5e1' });
+          addBuilding({ type: 'obelisk', rx: 0.88, w: 0.025, h: 0.15, color: '#f5f5f4' });
+        } else if (eraIdx === 2) {
+          // MEDIEVAL KINGDOM: Castle keep, cathedral, timber houses
+          state.buildings = state.buildings.filter(b => b.type === 'obelisk');
+          addBuilding({ type: 'house', rx: 0.43, w: 0.05, h: 0.08, color: '#78350f' });
+          addBuilding({ type: 'castle', rx: 0.51, w: 0.12, h: 0.21, color: '#64748b' });
+          addBuilding({ type: 'house', rx: 0.66, w: 0.055, h: 0.09, color: '#92400e' });
+          addBuilding({ type: 'cathedral', rx: 0.75, w: 0.08, h: 0.25, color: '#94a3b8' });
+          addBuilding({ type: 'watchtower', rx: 0.86, w: 0.04, h: 0.17, color: '#475569' });
+        } else if (eraIdx === 3) {
+          // INDUSTRIAL REVOLUTION: Brick factories, smokestacks, clocktower
+          state.buildings = state.buildings.filter(b => b.type === 'cathedral');
+          addBuilding({ type: 'factory', rx: 0.44, w: 0.10, h: 0.14, color: '#7f1d1d' });
+          addBuilding({ type: 'clocktower', rx: 0.57, w: 0.05, h: 0.27, color: '#57534e' });
+          addBuilding({ type: 'factory', rx: 0.65, w: 0.11, h: 0.16, color: '#991b1b' });
+          addBuilding({ type: 'tenement', rx: 0.80, w: 0.07, h: 0.13, color: '#44403c' });
+          addBuilding({ type: 'gasworks', rx: 0.89, w: 0.06, h: 0.11, color: '#334155' });
+        } else if (eraIdx === 4) {
+          // MODERN METROPOLIS: Glass skyscrapers, cranes, illuminated towers
+          state.buildings = state.buildings.filter(b => b.type === 'clocktower');
+          addBuilding({ type: 'skyscraper', rx: 0.43, w: 0.065, h: 0.28, color: '#0284c7', lit: '#bae6fd' });
+          addBuilding({ type: 'skyscraper', rx: 0.51, w: 0.075, h: 0.36, color: '#0369a1', lit: '#fde047' });
+          addBuilding({ type: 'skyscraper', rx: 0.61, w: 0.08, h: 0.42, color: '#1d4ed8', lit: '#e0f2fe' });
+          addBuilding({ type: 'skyscraper', rx: 0.71, w: 0.07, h: 0.33, color: '#0f766e', lit: '#fef08a' });
+          addBuilding({ type: 'skyscraper', rx: 0.80, w: 0.075, h: 0.38, color: '#1e40af', lit: '#bae6fd' });
+          addBuilding({ type: 'skyscraper', rx: 0.89, w: 0.06, h: 0.25, color: '#334155', lit: '#fde047' });
+        } else if (eraIdx === 5) {
+          // FUTURE AGE: Sleek arcologies, glowing spires, holographic rings
+          state.buildings.forEach(b => { b.h *= 0.82; }); // Older towers sit in mid-ground
+          addBuilding({ type: 'arcology', rx: 0.46, w: 0.09, h: 0.46, color: '#0e7490', glow: '#22d3ee' });
+          addBuilding({ type: 'arcology', rx: 0.63, w: 0.11, h: 0.54, color: '#1e1b4b', glow: '#38bdf8' });
+          addBuilding({ type: 'spaceport', rx: 0.78, w: 0.08, h: 0.48, color: '#312e81', glow: '#a855f7' });
+          addBuilding({ type: 'arcology', rx: 0.88, w: 0.07, h: 0.41, color: '#0f766e', glow: '#34d399' });
+        } else if (eraIdx >= 6) {
+          // ASCENDANT HORIZON: Floating crystal citadels & cosmic spires
+          addBuilding({ type: 'floatingCitadel', rx: 0.54, w: 0.10, h: 0.20, floatY: 0.58, glow: '#e879f9' });
+          addBuilding({ type: 'floatingCitadel', rx: 0.74, w: 0.08, h: 0.16, floatY: 0.64, glow: '#22d3ee' });
+          addBuilding({ type: 'floatingCitadel', rx: 0.86, w: 0.07, h: 0.14, floatY: 0.52, glow: '#fbbf24' });
+        }
+
+        // Spawn celebratory construction sparkles across the city
+        for (let i = 0; i < 28; i++) {
+          state.particles.push({
+            x: 0.42 + Math.random() * 0.52,
+            y: 0.55 + Math.random() * 0.25,
+            vx: (Math.random() - 0.5) * 0.03,
+            vy: -0.03 - Math.random() * 0.05,
+            size: 2.5 + Math.random() * 3,
+            life: 1.0,
+            decay: 0.55 + Math.random() * 0.4,
+            color: '#fde047'
+          });
+        }
+      }
+
+      // =========================================================================
+      // 6. HELPER FUNCTIONS (TIME FORMATTING & UI UPDATES)
+      // =========================================================================
+      function formatDigitalClock(totalSeconds) {
+        const hrs = Math.floor(totalSeconds / 3600);
+        const mins = Math.floor((totalSeconds % 3600) / 60);
+        const secs = Math.floor(totalSeconds % 60);
+        return [
+          String(hrs).padStart(2, '0'),
+          String(mins).padStart(2, '0'),
+          String(secs).padStart(2, '0')
+        ].join(':');
+      }
+
+      // Exact requested loss message format:
+      // "congratulations, your city survived (number) hours, minutes, seconds."
+      function formatSurvivalSentence(totalSeconds) {
+        const hrs = Math.floor(totalSeconds / 3600);
+        const mins = Math.floor((totalSeconds % 3600) / 60);
+        const secs = Math.floor(totalSeconds % 60);
+        return `Congratulations, your city survived ${hrs} hours, ${mins} minutes, ${secs} seconds.`;
+      }
+
+      function showStatusToast(msg) {
+        statusBanner.textContent = msg;
+        statusBanner.style.opacity = '1';
+        clearTimeout(state.statusTimeout);
+        state.statusTimeout = setTimeout(() => {
+          statusBanner.style.opacity = '0';
+        }, 2200);
+      }
+
+      function updateButtonVisuals() {
+        // Reset Left button classes
+        btnLeft.classList.remove('vigil-btn-idle', 'vigil-btn-lit-left', 'vigil-btn-error');
+        if (state.activeSide === 'left') {
+          btnLeft.classList.add('vigil-btn-lit-left');
+          const pct = Math.max(0, (state.promptTimer / CONFIG.PROMPT_RESPONSE_WINDOW) * 100);
+          leftTimerBar.style.width = `${pct}%`;
+        } else {
+          btnLeft.classList.add('vigil-btn-idle');
+          leftTimerBar.style.width = '0%';
+        }
+
+        // Reset Right button classes
+        btnRight.classList.remove('vigil-btn-idle', 'vigil-btn-lit-right', 'vigil-btn-error');
+        if (state.activeSide === 'right') {
+          btnRight.classList.add('vigil-btn-lit-right');
+          const pct = Math.max(0, (state.promptTimer / CONFIG.PROMPT_RESPONSE_WINDOW) * 100);
+          rightTimerBar.style.width = `${pct}%`;
+        } else {
+          btnRight.classList.add('vigil-btn-idle');
+          rightTimerBar.style.width = '0%';
+        }
+      }
+
+      function flashButtonError(side) {
+        const target = side === 'left' ? btnLeft : btnRight;
+        target.classList.add('vigil-btn-error');
+        setTimeout(() => {
+          target.classList.remove('vigil-btn-error');
+        }, 240);
+      }
+
+      function updateHUD() {
+        timerDisplayEl.textContent = formatDigitalClock(state.elapsedTime);
+
+        const p = Math.min(100, Math.max(0, Math.round(state.pressure)));
+        pressureTextEl.textContent = `${p}%`;
+        pressureBar.style.width = `${p}%`;
+
+        if (p < 35) {
+          pressureTextEl.className = 'text-xs font-bold text-emerald-400 tabular-nums';
+        } else if (p < 70) {
+          pressureTextEl.className = 'text-xs font-bold text-amber-400 tabular-nums';
+        } else {
+          pressureTextEl.className = 'text-xs font-bold text-red-400 tabular-nums animate-pulse';
+        }
+
+        // Era progress calculation
+        const curEra = ERAS[state.currentEraIndex];
+        const nextEra = ERAS[state.currentEraIndex + 1];
+        eraNumberEl.textContent = curEra.roman;
+        eraNameEl.textContent = curEra.name;
+
+        if (nextEra) {
+          const span = nextEra.startTime - curEra.startTime;
+          const prog = Math.min(100, Math.max(0, ((state.elapsedTime - curEra.startTime) / span) * 100));
+          eraProgressBar.style.width = `${prog}%`;
+        } else {
+          eraProgressBar.style.width = '100%';
+        }
+      }
+
+      // =========================================================================
+      // 7. CORE GAMEPLAY LOGIC (STEADY, MEDITATIVE PERSEVERANCE)
+      // =========================================================================
+      function startGame() {
+        sound.init();
+        state.mode = 'playing';
+        state.elapsedTime = 0;
+        state.pressure = 0;
+        state.strikes = 0;
+        state.activeSide = null;
+        state.promptTimer = 0;
+        state.waitTimer = 0.85;
+        state.screenShake = 0;
+        state.eruptionProgress = 0;
+        state.currentEraIndex = 0;
+        state.particles = [];
+        state.energyBeams = [];
+
+        buildCityForEra(0);
+        updateButtonVisuals();
+        updateHUD();
+
+        startOverlay.classList.add('hidden');
+        gameoverOverlay.classList.add('hidden');
+        showStatusToast('Press LEFT or RIGHT when they light up.');
+      }
+
+      function triggerNextPrompt() {
+        state.activeSide = Math.random() < 0.5 ? 'left' : 'right';
+        state.promptTimer = CONFIG.PROMPT_RESPONSE_WINDOW;
+        sound.playCue(state.activeSide);
+        updateButtonVisuals();
+      }
+
+      function handlePlayerInput(side) {
+        if (state.mode !== 'playing') return;
+        sound.init();
+
+        // Tactile press animation
+        const btnEl = side === 'left' ? btnLeft : btnRight;
+        btnEl.classList.add('pressed');
+        setTimeout(() => btnEl.classList.remove('pressed'), 110);
+
+        if (state.activeSide === side) {
+          // SUCCESS! Stabilizer pulse fired from city pylon into volcano crater
+          state.strikes += 1;
+          state.pressure = Math.max(0, state.pressure - CONFIG.PRESSURE_RELIEF_ON_HIT);
+          state.activeSide = null;
+          state.promptTimer = 0;
+          state.waitTimer =
+            CONFIG.MIN_WAIT_BETWEEN_PROMPTS +
+            Math.random() * (CONFIG.MAX_WAIT_BETWEEN_PROMPTS - CONFIG.MIN_WAIT_BETWEEN_PROMPTS);
+
+          sound.playSuccess(side);
+          updateButtonVisuals();
+
+          // Spawn stabilizing harmonic beam from city to volcano
+          state.energyBeams.push({
+            progress: 0,
+            color: side === 'left' ? '#22d3ee' : '#fbbf24'
+          });
+
+          // Spawn soothing steam particles at crater
+          for (let i = 0; i < 14; i++) {
+            state.particles.push({
+              x: 0.22 + (Math.random() - 0.5) * 0.04,
+              y: 0.36,
+              vx: (Math.random() - 0.5) * 0.04,
+              vy: -0.05 - Math.random() * 0.06,
+              size: 4 + Math.random() * 6,
+              life: 1.0,
+              decay: 0.75,
+              color: side === 'left' ? '#a5f3fc' : '#fde68a'
+            });
+          }
+        } else {
+          // WRONG OR PREMATURE PRESS (Prevents mashing both buttons blindly)
+          state.pressure = Math.min(100, state.pressure + CONFIG.PRESSURE_PENALTY_WRONG_BTN);
+          state.screenShake = 0.25;
+          flashButtonError(side);
+          sound.playRumble();
+          showStatusToast('Wait for a beacon to light up!');
+
+          if (state.pressure >= 100) {
+            triggerEruption();
+          }
+        }
+      }
+
+      function triggerEruption() {
+        state.mode = 'erupting';
+        state.activeSide = null;
+        state.eruptionProgress = 0;
+        state.screenShake = 1.0;
+        updateButtonVisuals();
+        sound.playEruption();
+
+        // Massive eruption lava & ash burst
+        for (let i = 0; i < 110; i++) {
+          const angle = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
+          const speed = 0.08 + Math.random() * 0.34;
+          state.particles.push({
+            x: 0.22 + (Math.random() - 0.5) * 0.04,
+            y: 0.36,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            gravity: 0.22,
+            size: 4 + Math.random() * 8,
+            life: 1.0,
+            decay: 0.25 + Math.random() * 0.25,
+            color: Math.random() < 0.65 ? '#f97316' : '#ef4444'
+          });
+        }
+
+        // Transition smoothly to Game Over modal after dramatic eruption moment
+        setTimeout(() => {
+          state.mode = 'gameover';
+          finalMessageEl.textContent = formatSurvivalSentence(state.elapsedTime);
+          finalEraEl.textContent = ERAS[state.currentEraIndex].name;
+          finalStrikesEl.textContent = state.strikes.toLocaleString();
+          gameoverOverlay.classList.remove('hidden');
+        }, 1650);
+      }
+
+      // =========================================================================
+      // 8. UPDATE LOOP
+      // =========================================================================
+      function update(dt) {
+        // Drift clouds continuously
+        for (const c of state.clouds) {
+          c.x += c.speed * dt;
+          if (c.x > 1.2) c.x = -0.2;
+        }
+
+        // Ambient volcano smoke wisps
+        if (Math.random() < dt * (2.5 + state.pressure * 0.08)) {
+          const hot = state.pressure > 55 && Math.random() < 0.45;
+          state.particles.push({
+            x: 0.22 + (Math.random() - 0.5) * 0.035,
+            y: 0.36,
+            vx: 0.008 + (Math.random() - 0.5) * 0.015,
+            vy: -0.025 - Math.random() * 0.03,
+            size: 5 + Math.random() * 7,
+            life: 1.0,
+            decay: 0.32,
+            color: hot ? '#fb923c' : 'rgba(148, 163, 184, 0.45)'
+          });
+        }
+
+        // Animate building rise-in
+        for (const b of state.buildings) {
+          if (b.spawnAnim < 1) {
+            b.spawnAnim = Math.min(1, b.spawnAnim + dt * 1.4);
+          }
+        }
+
+        // Update particles
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const p = state.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.gravity) p.vy += p.gravity * dt;
+          p.life -= p.decay * dt;
+          if (p.life <= 0) {
+            state.particles.splice(i, 1);
+          }
+        }
+
+        // Update stabilizing energy beams
+        for (let i = state.energyBeams.length - 1; i >= 0; i--) {
+          state.energyBeams[i].progress += dt * 2.8;
+          if (state.energyBeams[i].progress >= 1) {
+            state.energyBeams.splice(i, 1);
+          }
+        }
+
+        // Decay screen shake
+        if (state.screenShake > 0) {
+          state.screenShake = Math.max(0, state.screenShake - dt * 1.8);
+        }
+
+        if (state.mode === 'erupting') {
+          state.eruptionProgress = Math.min(1, state.eruptionProgress + dt * 0.7);
+          state.screenShake = Math.max(state.screenShake, 0.5 * (1 - state.eruptionProgress));
+          return;
+        }
+
+        if (state.mode !== 'playing') return;
+
+        // Advance survival clock
+        state.elapsedTime += dt;
+
+        // Check Era advancement
+        let targetEraIdx = 0;
+        for (let i = ERAS.length - 1; i >= 0; i--) {
+          if (state.elapsedTime >= ERAS[i].startTime) {
+            targetEraIdx = i;
+            break;
+          }
+        }
+        if (targetEraIdx > state.currentEraIndex) {
+          state.currentEraIndex = targetEraIdx;
+          buildCityForEra(targetEraIdx);
+          showStatusToast(`Civilization advanced to ${ERAS[targetEraIdx].name}!`);
+        }
+
+        // Endless late-game architectural marvels every 45s after Age VII
+        if (
+          state.currentEraIndex === ERAS.length - 1 &&
+          state.elapsedTime - ERAS[state.currentEraIndex].startTime > 45 * (state.buildings.length - 8)
+        ) {
+          state.buildings.push({
+            type: 'floatingCitadel',
+            rx: 0.45 + Math.random() * 0.45,
+            w: 0.06 + Math.random() * 0.04,
+            h: 0.12 + Math.random() * 0.06,
+            floatY: 0.45 + Math.random() * 0.25,
+            glow: Math.random() < 0.5 ? '#22d3ee' : '#f472b6',
+            spawnAnim: 0
+          });
+        }
+
+        // Handle prompt timing (constant rhythm, never speeds up!)
+        if (state.activeSide === null) {
+          state.waitTimer -= dt;
+          if (state.waitTimer <= 0) {
+            triggerNextPrompt();
+          }
+        } else {
+          state.promptTimer -= dt;
+          updateButtonVisuals();
+
+          if (state.promptTimer <= 0) {
+            // Missed the lit button!
+            state.activeSide = null;
+            state.promptTimer = 0;
+            state.waitTimer = 0.75;
+            state.pressure = Math.min(100, state.pressure + CONFIG.PRESSURE_PENALTY_ON_MISS);
+            state.screenShake = 0.4;
+            sound.playRumble();
+            updateButtonVisuals();
+            showStatusToast('Magma pressure surged! Tap the lit button in time.');
+
+            if (state.pressure >= 100) {
+              triggerEruption();
+            }
+          }
+        }
+
+        updateHUD();
+      }
+
+      // =========================================================================
+      // 9. RENDER LOOP (PROCEDURAL VECTOR-STYLE DIORAMA)
+      // =========================================================================
+      function render() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = canvasWrapper.getBoundingClientRect();
+        const targetW = Math.max(1, Math.floor(rect.width * dpr));
+        const targetH = Math.max(1, Math.floor(rect.height * dpr));
+
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+
+        const W = canvas.width;
+        const H = canvas.height;
+        const groundY = H * 0.80;
+
+        ctx.save();
+
+        // Screen shake offset
+        if (state.screenShake > 0) {
+          const mag = state.screenShake * 10 * dpr;
+          ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+        }
+
+        // 1. SKY GRADIENT
+        const era = ERAS[state.currentEraIndex];
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+        skyGrad.addColorStop(0, era.skyTop);
+        skyGrad.addColorStop(0.58, era.skyMid);
+        skyGrad.addColorStop(1, era.skyHorizon);
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Eruption crimson sky tint
+        if (state.pressure > 50 || state.mode === 'erupting') {
+          const intensity = state.mode === 'erupting'
+            ? 0.55
+            : ((state.pressure - 50) / 50) * 0.25;
+          ctx.fillStyle = `rgba(220, 38, 38, ${intensity})`;
+          ctx.fillRect(0, 0, W, groundY);
+        }
+
+        // 2. STARS & CELESTIAL RINGS
+        for (const s of state.stars) {
+          const alpha = 0.35 + 0.45 * Math.sin(state.elapsedTime * 2 + s.twinkleOffset);
+          ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(s.x * W, s.y * H, s.size * dpr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Future / Ascendant orbital ring in sky
+        if (state.currentEraIndex >= 5) {
+          ctx.save();
+          ctx.strokeStyle = state.currentEraIndex >= 6
+            ? 'rgba(232, 121, 249, 0.28)'
+            : 'rgba(34, 211, 238, 0.22)';
+          ctx.lineWidth = 3 * dpr;
+          ctx.beginPath();
+          ctx.ellipse(W * 0.72, H * 0.22, W * 0.32, H * 0.06, -0.18, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 3. SOFT CLOUDS
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+        for (const c of state.clouds) {
+          ctx.beginPath();
+          ctx.roundRect(c.x * W, c.y * H, c.width * W, 16 * dpr, 10 * dpr);
+          ctx.fill();
+        }
+
+        // 4. DISTANT MOUNTAIN SILHOUETTE
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+        ctx.beginPath();
+        ctx.moveTo(0, groundY);
+        ctx.lineTo(W * 0.12, H * 0.54);
+        ctx.lineTo(W * 0.34, H * 0.62);
+        ctx.lineTo(W * 0.52, H * 0.50);
+        ctx.lineTo(W * 0.76, H * 0.58);
+        ctx.lineTo(W, H * 0.48);
+        ctx.lineTo(W, groundY);
+        ctx.closePath();
+        ctx.fill();
+
+        // 5. THE VOLCANO (Left side: x = 0.22 * W, crater at y = 0.36 * H)
+        drawVolcano(W, H, groundY, dpr);
+
+        // 6. THE EVOLVING CITY (Right side: x = 0.42 * W to 0.94 * W)
+        drawCity(W, H, groundY, dpr);
+
+        // 7. HARMONIC STABILIZER BEAMS (City Pylon -> Volcano Crater)
+        for (const beam of state.energyBeams) {
+          const startX = W * 0.42;
+          const startY = groundY - H * 0.06;
+          const endX = W * 0.22;
+          const endY = H * 0.36;
+
+          const curX = startX + (endX - startX) * beam.progress;
+          const curY = startY + (endY - startY) * beam.progress - Math.sin(beam.progress * Math.PI) * H * 0.14;
+
+          ctx.save();
+          ctx.strokeStyle = beam.color;
+          ctx.lineWidth = (1 - beam.progress) * 6 * dpr;
+          ctx.shadowColor = beam.color;
+          ctx.shadowBlur = 16 * dpr;
+          ctx.beginPath();
+          ctx.moveTo(startX, startY);
+          ctx.quadraticCurveTo(W * 0.32, H * 0.25, curX, curY);
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(curX, curY, 5 * dpr * (1 - beam.progress * 0.5), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 8. PARTICLES (Smoke, Sparks, Steam, Eruption Lava)
+        for (const p of state.particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x * W, p.y * H, p.size * dpr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 9. FOREGROUND TERRAIN & HARMONIC PYLON
+        const groundGrad = ctx.createLinearGradient(0, groundY, 0, H);
+        groundGrad.addColorStop(0, era.groundColor);
+        groundGrad.addColorStop(1, '#090d16');
+        ctx.fillStyle = groundGrad;
+        ctx.fillRect(0, groundY, W, H - groundY);
+
+        // Subtle horizon rim highlight
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillRect(0, groundY, W, 2 * dpr);
+
+        // Harmonic Stabilizer Pylon between Volcano and City
+        drawStabilizerPylon(W * 0.40, groundY, H, dpr);
+
+        ctx.restore();
+      }
+
+      function drawVolcano(W, H, groundY, dpr) {
+        const peakX = W * 0.22;
+        const peakY = H * 0.36;
+        const baseLeft = -W * 0.04;
+        const baseRight = W * 0.44;
+        const craterW = W * 0.055;
+
+        // Crater magma glow halo
+        const glowRadius = (35 + state.pressure * 0.9 + (state.mode === 'erupting' ? 90 : 0)) * dpr;
+        const glowGrad = ctx.createRadialGradient(peakX, peakY, 4 * dpr, peakX, peakY, glowRadius);
+        glowGrad.addColorStop(0, 'rgba(251, 146, 60, 0.9)');
+        glowGrad.addColorStop(0.5, 'rgba(239, 68, 68, 0.35)');
+        glowGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = glowGrad;
+        ctx.beginPath();
+        ctx.arc(peakX, peakY, glowRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Main Volcano Cone
+        const coneGrad = ctx.createLinearGradient(peakX, peakY, peakX, groundY);
+        coneGrad.addColorStop(0, '#292524');
+        coneGrad.addColorStop(0.45, '#1c1917');
+        coneGrad.addColorStop(1, '#0c0a09');
+
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(baseLeft, groundY);
+        ctx.quadraticCurveTo(peakX - craterW * 1.8, H * 0.62, peakX - craterW * 0.5, peakY);
+        ctx.lineTo(peakX + craterW * 0.5, peakY);
+        ctx.quadraticCurveTo(peakX + craterW * 1.8, H * 0.62, baseRight, groundY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Shaded right slope facet for depth
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+        ctx.beginPath();
+        ctx.moveTo(peakX, peakY);
+        ctx.lineTo(peakX + craterW * 0.5, peakY);
+        ctx.quadraticCurveTo(peakX + craterW * 1.8, H * 0.62, baseRight, groundY);
+        ctx.lineTo(peakX + W * 0.04, groundY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Glowing Magma Veins (intensity scales with pressure)
+        const veinAlpha = Math.min(1, 0.22 + (state.pressure / 100) * 0.78);
+        ctx.save();
+        ctx.strokeStyle = `rgba(249, 115, 22, ${veinAlpha})`;
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = (6 + state.pressure * 0.15) * dpr;
+        ctx.lineWidth = (2 + (state.pressure / 100) * 2.5) * dpr;
+
+        // Vein 1
+        ctx.beginPath();
+        ctx.moveTo(peakX - craterW * 0.2, peakY + 4 * dpr);
+        ctx.lineTo(peakX - W * 0.025, H * 0.52);
+        ctx.lineTo(peakX - W * 0.055, H * 0.66);
+        ctx.stroke();
+
+        // Vein 2
+        ctx.beginPath();
+        ctx.moveTo(peakX + craterW * 0.22, peakY + 4 * dpr);
+        ctx.lineTo(peakX + W * 0.03, H * 0.55);
+        ctx.lineTo(peakX + W * 0.02, H * 0.71);
+        ctx.stroke();
+
+        // Glowing Crater Rim
+        ctx.fillStyle = state.pressure > 60 ? '#fef08a' : '#fb923c';
+        ctx.fillRect(peakX - craterW * 0.48, peakY - 2 * dpr, craterW * 0.96, 4 * dpr);
+        ctx.restore();
+      }
+
+      function drawStabilizerPylon(x, groundY, H, dpr) {
+        const pylonH = H * 0.085;
+        const pylonW = 10 * dpr;
+
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.moveTo(x - pylonW, groundY);
+        ctx.lineTo(x - pylonW * 0.4, groundY - pylonH);
+        ctx.lineTo(x + pylonW * 0.4, groundY - pylonH);
+        ctx.lineTo(x + pylonW, groundY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Beacon orb on pylon matching active Left/Right prompt
+        const orbColor =
+          state.activeSide === 'left'
+            ? '#22d3ee'
+            : state.activeSide === 'right'
+            ? '#fbbf24'
+            : '#64748b';
+
+        ctx.save();
+        ctx.fillStyle = orbColor;
+        if (state.activeSide) {
+          ctx.shadowColor = orbColor;
+          ctx.shadowBlur = 18 * dpr;
+        }
+        ctx.beginPath();
+        ctx.arc(x, groundY - pylonH - 4 * dpr, 5.5 * dpr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawCity(W, H, groundY, dpr) {
+        for (const b of state.buildings) {
+          // Ease-out bounce rise animation
+          const t = b.spawnAnim;
+          const ease = 1 - Math.pow(1 - t, 3);
+
+          const bx = b.rx * W;
+          const bw = b.w * W;
+          const bh = b.h * H * ease;
+          const by = b.floatY
+            ? H * b.floatY + Math.sin(state.elapsedTime * 1.8 + b.rx * 10) * 6 * dpr
+            : groundY - bh;
+
+          ctx.save();
+
+          if (b.type === 'tent') {
+            ctx.fillStyle = b.color;
+            ctx.beginPath();
+            ctx.moveTo(bx - bw * 0.5, groundY);
+            ctx.lineTo(bx, by);
+            ctx.lineTo(bx + bw * 0.5, groundY);
+            ctx.closePath();
+            ctx.fill();
+          } else if (b.type === 'campfire') {
+            const flicker = 0.8 + Math.sin(state.elapsedTime * 16 + bx) * 0.25;
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.arc(bx, groundY - 5 * dpr, 6 * dpr * flicker, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(bx, groundY - 4 * dpr, 3 * dpr * flicker, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (b.type === 'megalith' || b.type === 'obelisk') {
+            ctx.fillStyle = b.color;
+            ctx.beginPath();
+            ctx.moveTo(bx - bw * 0.4, groundY);
+            ctx.lineTo(bx - bw * 0.25, by + bh * 0.15);
+            ctx.lineTo(bx, by);
+            ctx.lineTo(bx + bw * 0.25, by + bh * 0.15);
+            ctx.lineTo(bx + bw * 0.4, groundY);
+            ctx.closePath();
+            ctx.fill();
+          } else if (b.type === 'temple') {
+            ctx.fillStyle = b.color;
+            ctx.fillRect(bx - bw * 0.45, by + bh * 0.25, bw * 0.9, bh * 0.75);
+            // Pediment roof
+            ctx.beginPath();
+            ctx.moveTo(bx - bw * 0.52, by + bh * 0.25);
+            ctx.lineTo(bx, by);
+            ctx.lineTo(bx + bw * 0.52, by + bh * 0.25);
+            ctx.closePath();
+            ctx.fill();
+          } else if (b.type === 'ziggurat') {
+            ctx.fillStyle = b.color;
+            ctx.fillRect(bx - bw * 0.5, by + bh * 0.65, bw, bh * 0.35);
+            ctx.fillRect(bx - bw * 0.35, by + bh * 0.32, bw * 0.7, bh * 0.33);
+            ctx.fillRect(bx - bw * 0.2, by, bw * 0.4, bh * 0.32);
+          } else if (b.type === 'castle' || b.type === 'cathedral' || b.type === 'clocktower' || b.type === 'watchtower') {
+            ctx.fillStyle = b.color;
+            ctx.fillRect(bx - bw * 0.45, by + bh * 0.18, bw * 0.9, bh * 0.82);
+            // Spire / turret roof
+            ctx.beginPath();
+            ctx.moveTo(bx - bw * 0.48, by + bh * 0.18);
+            ctx.lineTo(bx, by);
+            ctx.lineTo(bx + bw * 0.48, by + bh * 0.18);
+            ctx.closePath();
+            ctx.fill();
+          } else if (b.type === 'skyscraper' || b.type === 'arcology' || b.type === 'spaceport') {
+            ctx.fillStyle = b.color;
+            ctx.beginPath();
+            ctx.roundRect(bx - bw * 0.45, by, bw * 0.9, bh, [6 * dpr, 6 * dpr, 0, 0]);
+            ctx.fill();
+
+            // Glowing futuristic trim or illuminated windows
+            if (b.glow) {
+              ctx.strokeStyle = b.glow;
+              ctx.lineWidth = 2 * dpr;
+              ctx.beginPath();
+              ctx.moveTo(bx, by - bh * 0.12);
+              ctx.lineTo(bx, by + bh * 0.85);
+              ctx.stroke();
+            } else if (b.lit) {
+              ctx.fillStyle = b.lit;
+              const rows = 6;
+              for (let r = 1; r < rows; r++) {
+                const wy = by + (bh / rows) * r;
+                ctx.fillRect(bx - bw * 0.28, wy, bw * 0.2, 2.5 * dpr);
+                ctx.fillRect(bx + bw * 0.08, wy, bw * 0.2, 2.5 * dpr);
+              }
+            }
+          } else if (b.type === 'floatingCitadel') {
+            ctx.shadowColor = b.glow;
+            ctx.shadowBlur = 14 * dpr;
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.moveTo(bx - bw * 0.5, by);
+            ctx.lineTo(bx, by - bh * 0.65);
+            ctx.lineTo(bx + bw * 0.5, by);
+            ctx.lineTo(bx, by + bh * 0.55);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = b.glow;
+            ctx.lineWidth = 2 * dpr;
+            ctx.stroke();
+          } else {
+            // Default rectangular structure (houses, factories, tenements)
+            ctx.fillStyle = b.color;
+            ctx.fillRect(bx - bw * 0.45, by, bw * 0.9, bh);
+          }
+
+          ctx.restore();
+        }
+      }
+
+      // =========================================================================
+      // 10. INPUT LISTENERS (KEYBOARD + ZERO-LATENCY TABLET POINTER EVENTS)
+      // =========================================================================
+      btnLeft.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        handlePlayerInput('left');
+      });
+
+      btnRight.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        handlePlayerInput('right');
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.repeat) return;
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          e.preventDefault();
+          handlePlayerInput('left');
+        } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+          e.preventDefault();
+          handlePlayerInput('right');
+        } else if ((e.code === 'Enter' || e.code === 'Space') && (state.mode === 'menu' || state.mode === 'gameover')) {
+          e.preventDefault();
+          startGame();
+        }
+      });
+
+      startBtn.addEventListener('click', startGame);
+      restartBtn.addEventListener('click', startGame);
+      muteBtn.addEventListener('click', () => {
+        sound.init();
+        sound.toggleMute();
+      });
+
+      // =========================================================================
+      // 11. MAIN ANIMATION LOOP
+      // =========================================================================
+      function gameLoop(timestamp) {
+        try {
+          if (!state.lastTimestamp) state.lastTimestamp = timestamp;
+          const dt = Math.min(0.1, (timestamp - state.lastTimestamp) / 1000);
+          state.lastTimestamp = timestamp;
+
+          update(dt);
+          render();
+        } catch (err) {
+          console.error('Frame error:', err);
+        }
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.onload = function () {
+        initAtmosphere();
+        buildCityForEra(0);
+        updateHUD();
+        requestAnimationFrame(gameLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
