@@ -1,0 +1,1870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Fireball FC: Unexplained Inferno Soccer</title>
+  <!-- Load Google Fonts for a clean sports broadcast HUD look -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    /* ==========================================================================
+       CSS VARIABLES & THEME TOKENS
+       ========================================================================== */
+    :root {
+      --bg-stadium: #0b1120;
+      --panel-bg: rgba(15, 23, 42, 0.88);
+      --panel-border: rgba(255, 255, 255, 0.12);
+      --blue-team: #3b82f6;
+      --blue-glow: rgba(59, 130, 246, 0.45);
+      --red-team: #ef4444;
+      --red-glow: rgba(239, 68, 68, 0.45);
+      --fire-amber: #f59e0b;
+      --fire-orange: #ea580c;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 50% 25%, #1e293b 0%, var(--bg-stadium) 75%);
+      color: var(--text-main);
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+    }
+
+    /* ==========================================================================
+       TOP SCOREBOARD & DEADPAN BROADCAST TICKER
+       ========================================================================== */
+    .hud-header {
+      width: 100%;
+      max-width: 1040px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 10;
+    }
+
+    .scoreboard-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 8px 16px;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(10px);
+    }
+
+    .brand-tag {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'Chakra Petch', sans-serif;
+      font-weight: 700;
+      font-size: clamp(0.9rem, 2vw, 1.15rem);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #fbbf24;
+    }
+
+    .brand-subtitle {
+      font-family: 'Inter', sans-serif;
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: none;
+      letter-spacing: 0;
+      display: none;
+    }
+
+    @media (min-width: 640px) {
+      .brand-subtitle {
+        display: inline-block;
+        background: rgba(251, 191, 36, 0.12);
+        color: #fcd34d;
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1px solid rgba(251, 191, 36, 0.25);
+      }
+    }
+
+    .score-display {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: 'Chakra Petch', sans-serif;
+    }
+
+    .team-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: clamp(0.85rem, 2vw, 1.05rem);
+      letter-spacing: 0.05em;
+    }
+
+    .team-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+
+    .team-dot.blue {
+      background: var(--blue-team);
+      box-shadow: 0 0 10px var(--blue-glow);
+    }
+
+    .team-dot.red {
+      background: var(--red-team);
+      box-shadow: 0 0 10px var(--red-glow);
+    }
+
+    .score-numbers {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(2, 6, 23, 0.75);
+      padding: 4px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: clamp(1.25rem, 3vw, 1.65rem);
+      font-weight: 700;
+    }
+
+    .score-blue { color: #60a5fa; }
+    .score-red { color: #f87171; }
+    .score-divider { color: var(--text-muted); font-size: 1rem; }
+
+    .target-pill {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .ticker-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(251, 191, 36, 0.2);
+      border-radius: 10px;
+      padding: 4px 12px;
+      font-size: 0.78rem;
+      color: #fde68a;
+      text-align: center;
+      min-height: 26px;
+      transition: transform 0.2s ease;
+    }
+
+    /* ==========================================================================
+       MAIN GAME ARENA & CANVAS
+       ========================================================================== */
+    .arena-wrapper {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      max-width: 1040px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 6px 0;
+      min-height: 0;
+    }
+
+    .canvas-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow:
+        0 0 0 3px rgba(255, 255, 255, 0.12),
+        0 20px 50px rgba(0, 0, 0, 0.75),
+        0 0 40px rgba(234, 88, 12, 0.15);
+      background: #14532d;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* ==========================================================================
+       MODAL OVERLAYS (START / GOAL / END GAME - NO ALERT() USED)
+       ========================================================================== */
+    .overlay-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 20;
+      opacity: 1;
+      transition: opacity 0.25s ease;
+    }
+
+    .overlay-backdrop.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .modal-card {
+      background: linear-gradient(145deg, #1e293b, #0f172a);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: 22px;
+      padding: 24px 28px;
+      max-width: 440px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 30px rgba(245, 158, 11, 0.2);
+    }
+
+    .modal-icon {
+      font-size: 2.8rem;
+      margin-bottom: 8px;
+      display: inline-block;
+      animation: flickerScale 1.4s infinite alternate ease-in-out;
+    }
+
+    @keyframes flickerScale {
+      0% { transform: scale(1) rotate(-3deg); filter: drop-shadow(0 0 8px #f59e0b); }
+      100% { transform: scale(1.12) rotate(3deg); filter: drop-shadow(0 0 18px #ef4444); }
+    }
+
+    .modal-title {
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 1.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+      background: linear-gradient(to right, #fde047, #fb923c, #f87171);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .modal-desc {
+      font-size: 0.92rem;
+      line-height: 1.5;
+      color: #cbd5e1;
+      margin-bottom: 18px;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 20px;
+      text-align: left;
+    }
+
+    .control-tip {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+
+    .control-tip strong {
+      display: block;
+      color: #f8fafc;
+      margin-bottom: 2px;
+      font-size: 0.84rem;
+    }
+
+    /* ==========================================================================
+       BOTTOM CONTROLS BAR (OUTSIDE CANVAS)
+       ========================================================================== */
+    .controls-footer {
+      width: 100%;
+      max-width: 1040px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 8px 14px;
+      z-index: 10;
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .game-btn {
+      font-family: 'Chakra Petch', sans-serif;
+      font-weight: 700;
+      font-size: 0.85rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #f8fafc;
+      background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 9px 14px;
+      cursor: pointer;
+      box-shadow: 0 3px 0 #0f172a;
+      transition: transform 0.1s ease, filter 0.15s ease, background 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .game-btn:hover {
+      filter: brightness(1.12);
+    }
+
+    .game-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #0f172a;
+    }
+
+    .game-btn.primary {
+      background: linear-gradient(180deg, #f97316 0%, #c2410c 100%);
+      border-color: #fdba74;
+      box-shadow: 0 4px 0 #7c2d12, 0 0 18px rgba(249, 115, 22, 0.4);
+      font-size: 1rem;
+      padding: 12px 26px;
+    }
+
+    .game-btn.kick-action {
+      background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+      border-color: #93c5fd;
+      box-shadow: 0 3px 0 #1e3a8a, 0 0 14px rgba(59, 130, 246, 0.4);
+      padding: 10px 18px;
+    }
+
+    .game-btn.active-diff {
+      background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+      border-color: #fcd34d;
+      color: #fff;
+    }
+
+    .hint-text {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 680px) {
+      .hint-text {
+        display: none;
+      }
+      .controls-footer {
+        justify-content: center;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOP HUD: SCOREBOARD & COMMENTARY TICKER -->
+  <header class="hud-header">
+    <div class="scoreboard-bar">
+      <div class="brand-tag">
+        <span>🔥 FIREBALL FC</span>
+        <span class="brand-subtitle">Ball temperature: 3,400°F (Unexplained)</span>
+      </div>
+
+      <div class="score-display">
+        <div class="team-badge">
+          <span class="team-dot blue"></span>
+          <span>YOU</span>
+        </div>
+        <div class="score-numbers">
+          <span id="scoreBlue" class="score-blue">0</span>
+          <span class="score-divider">:</span>
+          <span id="scoreRed" class="score-red">0</span>
+        </div>
+        <div class="team-badge">
+          <span>CPU</span>
+          <span class="team-dot red"></span>
+        </div>
+      </div>
+
+      <div class="target-pill">First to 5</div>
+    </div>
+
+    <div class="ticker-bar" id="tickerBar">
+      <span>🎙️</span>
+      <span id="tickerText">FIFA regulation grass. Completely unexplained ball of fire. Play on!</span>
+    </div>
+  </header>
+
+  <!-- CENTER ARENA: RESPONSIVE CANVAS & OVERLAYS -->
+  <main class="arena-wrapper">
+    <div class="canvas-frame" id="canvasFrame">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- START / GAME OVER OVERLAY -->
+      <div class="overlay-backdrop" id="gameOverlay">
+        <div class="modal-card">
+          <div class="modal-icon" id="modalIcon">🔥⚽</div>
+          <h1 class="modal-title" id="modalTitle">Fireball FC</h1>
+          <p class="modal-desc" id="modalDesc">
+            Standard 1v1 arena soccer, except the ball is an inexplicably blazing sphere of plasma that scorches the turf. Nobody knows why. First to <strong>5 goals</strong> wins!
+          </p>
+          <div class="controls-grid">
+            <div class="control-tip">
+              <strong>Desktop Controls</strong>
+              WASD / Arrow Keys to run.<br>SPACE or Click to Power Kick!
+            </div>
+            <div class="control-tip">
+              <strong>Touch / Mobile</strong>
+              Drag anywhere on pitch to steer.<br>Tap KICK / DASH button to blast!
+            </div>
+          </div>
+          <button class="game-btn primary" id="startBtn">Kick Off Match</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- BOTTOM CONTROLS BAR (OUTSIDE CANVAS) -->
+  <footer class="controls-footer">
+    <div class="btn-group">
+      <button class="game-btn kick-action" id="mobileKickBtn" title="Trigger Power Kick / Dash (Spacebar)">
+        ⚡ KICK / DASH
+      </button>
+      <span class="hint-text">Move: <strong>WASD / Arrows / Drag</strong> &bull; Blast: <strong>Space</strong></span>
+    </div>
+
+    <div class="btn-group">
+      <button class="game-btn active-diff" data-diff="chill" id="diffChill">Chill</button>
+      <button class="game-btn" data-diff="spicy" id="diffSpicy">Spicy</button>
+      <button class="game-btn" data-diff="inferno" id="diffInferno">Inferno</button>
+      <button class="game-btn" id="soundBtn" title="Toggle Sound Effects">🔊 SFX</button>
+      <button class="game-btn" id="resetBtn" title="Restart Match">↻ Reset</button>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * ============================================================================
+     * FIREBALL FC: UNEXPLAINED INFERNO SOCCER
+     * Single-file HTML5 Canvas 2D Arcade Soccer Game
+     * ============================================================================
+     */
+
+    // ============================================================================
+    // 1. SYNTHESIZED WEB AUDIO ENGINE (NO EXTERNAL SOUND URLS NEEDED)
+    // ============================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      // Thump + fiery whoosh when kicking or colliding with the fireball
+      playFireKick(power = 1) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+
+        // Low percussive kick thump
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(140 + power * 45, now);
+        osc.frequency.exponentialRampToValueAtTime(38, now + 0.16);
+
+        gain.gain.setValueAtTime(0.35 * Math.min(1.4, power), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+
+        // White noise burst filtered to sound like a flame whoosh
+        const bufferSize = this.ctx.sampleRate * 0.25;
+        const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          output[i] = Math.random() * 2 - 1;
+        }
+
+        const whiteNoise = this.ctx.createBufferSource();
+        whiteNoise.buffer = noiseBuffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(450, now);
+        filter.frequency.exponentialRampToValueAtTime(1200, now + 0.12);
+        filter.frequency.exponentialRampToValueAtTime(220, now + 0.25);
+        filter.Q.value = 1.6;
+
+        const noiseGain = this.ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.28 * Math.min(1.3, power), now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+
+        whiteNoise.connect(filter);
+        filter.connect(noiseGain);
+        noiseGain.connect(this.ctx.destination);
+        whiteNoise.start(now);
+      }
+
+      // Metallic clang when hitting a goalpost
+      playPostClang() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const freqs = [520, 785, 1180];
+        freqs.forEach((f, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = idx === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(f, now);
+          gain.gain.setValueAtTime(0.14 / (idx + 1), now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.35);
+        });
+      }
+
+      // Referee whistle for kickoff
+      playWhistle() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        const mainGain = this.ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(2750, now);
+        osc.frequency.linearRampToValueAtTime(2650, now + 0.32);
+
+        // Pea trill modulation inside whistle
+        lfo.frequency.value = 38;
+        lfoGain.gain.value = 85;
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        mainGain.gain.setValueAtTime(0.001, now);
+        mainGain.gain.linearRampToValueAtTime(0.14, now + 0.03);
+        mainGain.gain.setValueAtTime(0.14, now + 0.26);
+        mainGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+        osc.connect(mainGain);
+        mainGain.connect(this.ctx.destination);
+
+        osc.start(now);
+        lfo.start(now);
+        osc.stop(now + 0.36);
+        lfo.stop(now + 0.36);
+      }
+
+      // Stadium airhorn & fire roar on GOAL
+      playGoalHorn() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const chord = [146.83, 220.0, 293.66]; // D3, A3, D4 power chord
+        chord.forEach((freq) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now);
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(950, now);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.11, now + 0.05);
+          gain.gain.setValueAtTime(0.11, now + 0.55);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+
+          osc.start(now);
+          osc.stop(now + 0.86);
+        });
+      }
+    }
+
+    // ============================================================================
+    // 2. GAME CONFIGURATION & LOGICAL ARENA DIMENSIONS
+    // ============================================================================
+    const LOGICAL_W = 1000;
+    const LOGICAL_H = 600;
+    const PITCH_MARGIN_X = 64; // Space behind goal lines for deep nets
+    const PITCH_MARGIN_Y = 34;
+
+    const FIELD_LEFT = PITCH_MARGIN_X;
+    const FIELD_RIGHT = LOGICAL_W - PITCH_MARGIN_X;
+    const FIELD_TOP = PITCH_MARGIN_Y;
+    const FIELD_BOTTOM = LOGICAL_H - PITCH_MARGIN_Y;
+    const FIELD_W = FIELD_RIGHT - FIELD_LEFT;
+    const FIELD_H = FIELD_BOTTOM - FIELD_TOP;
+
+    const GOAL_HEIGHT = 164;
+    const GOAL_DEPTH = 46;
+    const GOAL_TOP = LOGICAL_H / 2 - GOAL_HEIGHT / 2;
+    const GOAL_BOTTOM = LOGICAL_H / 2 + GOAL_HEIGHT / 2;
+    const POST_RADIUS = 8;
+
+    const WINNING_SCORE = 5;
+
+    // Tongue-in-cheek stadium commentary lines
+    const COMMENTARY_LINES = [
+      "FIFA regulation grass. Completely unexplained ball of fire. Play on!",
+      "Groundskeeper visibly weeping as scorch marks ruin the midfield.",
+      "Scientists baffled: ball remains at 3,400°F with zero fuel source.",
+      "Referees inspected the inferno sphere, shrugged, and blew the whistle.",
+      "Reminder: Fire extinguishers are prohibited inside the penalty box.",
+      "That's not a flare gun—that's just the standard match ball!",
+      "Local fire department placed on standby in Section B."
+    ];
+
+    const GOAL_COMMENTARY = [
+      "GOOOAAAL! The net somehow survived that!",
+      "SCORCHING STRIKE! Top-bin thermodynamics!",
+      "UNSTOPPABLE INFERNO! Still zero explanation for the fire!",
+      "GOAL! That shot violated three laws of physics!",
+      "IT'S IN! Somebody get a bucket of water!"
+    ];
+
+    // Difficulty tuning presets
+    const DIFFICULTY_SETTINGS = {
+      chill: { aiSpeed: 235, aiReaction: 0.08, aiKickPower: 520, label: 'Chill' },
+      spicy: { aiSpeed: 305, aiReaction: 0.13, aiKickPower: 650, label: 'Spicy' },
+      inferno: { aiSpeed: 375, aiReaction: 0.20, aiKickPower: 780, label: 'Inferno' }
+    };
+
+    // ============================================================================
+    // 3. MAIN GAME STATE & ENTITIES
+    // ============================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Offscreen canvas to accumulate persistent grass scorch marks efficiently
+    const scorchCanvas = document.createElement('canvas');
+    scorchCanvas.width = LOGICAL_W;
+    scorchCanvas.height = LOGICAL_H;
+    const scorchCtx = scorchCanvas.getContext('2d');
+
+    const sound = new SoundEngine();
+
+    const state = {
+      status: 'start', // 'start' | 'playing' | 'goal_pause' | 'gameover'
+      difficulty: 'chill',
+      scoreBlue: 0,
+      scoreRed: 0,
+      goalTimer: 0,
+      lastScorer: null,
+      shakeTime: 0,
+      shakeIntensity: 0,
+      netRippleLeft: 0,
+      netRippleRight: 0,
+      scorchFadeTimer: 0,
+      lastTime: 0
+    };
+
+    // Player (Blue) & CPU (Red)
+    const player = {
+      x: FIELD_LEFT + 170,
+      y: LOGICAL_H / 2,
+      vx: 0,
+      vy: 0,
+      radius: 22,
+      maxSpeed: 340,
+      kickCooldown: 0,
+      dashTimer: 0,
+      burnFlash: 0,
+      color: '#3b82f6',
+      accent: '#93c5fd'
+    };
+
+    const cpu = {
+      x: FIELD_RIGHT - 170,
+      y: LOGICAL_H / 2,
+      vx: 0,
+      vy: 0,
+      radius: 22,
+      kickCooldown: 0,
+      dashTimer: 0,
+      burnFlash: 0,
+      color: '#ef4444',
+      accent: '#fca5a5'
+    };
+
+    // The Unexplained Ball of Fire
+    const ball = {
+      x: LOGICAL_W / 2,
+      y: LOGICAL_H / 2,
+      vx: 0,
+      vy: 0,
+      radius: 16,
+      spin: 0,
+      superCharged: 0 // Timer when blasted hard
+    };
+
+    // Particle pools
+    let fireParticles = [];
+    let floatingTexts = [];
+
+    // Input tracking
+    const keys = {};
+    const pointer = {
+      active: false,
+      targetX: 0,
+      targetY: 0
+    };
+
+    // ============================================================================
+    // 4. RESPONSIVE CANVAS SIZING
+    // ============================================================================
+    function resizeCanvas() {
+      const frame = document.getElementById('canvasFrame');
+      if (!frame) return;
+      const rect = frame.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // Convert client screen coordinates to logical 1000x600 arena coordinates
+    function clientToLogical(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = LOGICAL_W / rect.width;
+      const scaleY = LOGICAL_H / rect.height;
+      return {
+        x: (clientX - rect.left) * scaleX,
+        y: (clientY - rect.top) * scaleY
+      };
+    }
+
+    // ============================================================================
+    // 5. INPUT HANDLERS (KEYBOARD, MOUSE, TOUCH)
+    // ============================================================================
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        triggerPlayerKick();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    // Touch / Mouse drag steering on canvas
+    canvas.addEventListener('pointerdown', (e) => {
+      sound.init();
+      const pt = clientToLogical(e.clientX, e.clientY);
+      pointer.active = true;
+      pointer.targetX = pt.x;
+      pointer.targetY = pt.y;
+
+      // Desktop left click also triggers kick/dash if already moving or near ball
+      if (e.pointerType === 'mouse' && state.status === 'playing') {
+        triggerPlayerKick();
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!pointer.active) return;
+      const pt = clientToLogical(e.clientX, e.clientY);
+      pointer.targetX = pt.x;
+      pointer.targetY = pt.y;
+    });
+
+    window.addEventListener('pointerup', () => {
+      pointer.active = false;
+    });
+
+    window.addEventListener('pointercancel', () => {
+      pointer.active = false;
+    });
+
+    // UI Button bindings
+    document.getElementById('startBtn').addEventListener('click', () => {
+      sound.init();
+      startNewMatch();
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      sound.init();
+      startNewMatch();
+    });
+
+    document.getElementById('mobileKickBtn').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      sound.init();
+      triggerPlayerKick();
+    });
+
+    document.getElementById('soundBtn').addEventListener('click', (e) => {
+      const isMuted = sound.toggleMute();
+      e.currentTarget.textContent = isMuted ? '🔇 Muted' : '🔊 SFX';
+    });
+
+    // Difficulty buttons
+    document.querySelectorAll('[data-diff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const diff = btn.getAttribute('data-diff');
+        state.difficulty = diff;
+        document.querySelectorAll('[data-diff]').forEach((b) => b.classList.remove('active-diff'));
+        btn.classList.add('active-diff');
+        updateTicker(`Difficulty set to ${DIFFICULTY_SETTINGS[diff].label.toUpperCase()}. Fire remains unexplained.`);
+      });
+    });
+
+    function updateTicker(text) {
+      const el = document.getElementById('tickerText');
+      if (el) el.textContent = text;
+    }
+
+    // ============================================================================
+    // 6. MATCH LIFECYCLE & KICK MECHANICS
+    // ============================================================================
+    function startNewMatch() {
+      state.scoreBlue = 0;
+      state.scoreRed = 0;
+      state.status = 'playing';
+      state.lastScorer = null;
+      updateScoreHUD();
+
+      // Clear old scorch marks for a fresh pitch
+      scorchCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      fireParticles = [];
+      floatingTexts = [];
+
+      document.getElementById('gameOverlay').classList.add('hidden');
+      resetPositionsForKickoff();
+      sound.playWhistle();
+      updateTicker(COMMENTARY_LINES[Math.floor(Math.random() * COMMENTARY_LINES.length)]);
+    }
+
+    function resetPositionsForKickoff() {
+      player.x = FIELD_LEFT + 175;
+      player.y = LOGICAL_H / 2;
+      player.vx = 0;
+      player.vy = 0;
+      player.kickCooldown = 0;
+      player.dashTimer = 0;
+
+      cpu.x = FIELD_RIGHT - 175;
+      cpu.y = LOGICAL_H / 2;
+      cpu.vx = 0;
+      cpu.vy = 0;
+      cpu.kickCooldown = 0;
+      cpu.dashTimer = 0;
+
+      ball.x = LOGICAL_W / 2;
+      ball.y = LOGICAL_H / 2;
+      // Give the fireball a tiny idle wobble so it feels alive
+      ball.vx = 0;
+      ball.vy = 0;
+      ball.superCharged = 0;
+    }
+
+    function updateScoreHUD() {
+      document.getElementById('scoreBlue').textContent = state.scoreBlue;
+      document.getElementById('scoreRed').textContent = state.scoreRed;
+    }
+
+    // Player Power Kick / Dash action
+    function triggerPlayerKick() {
+      if (state.status !== 'playing') return;
+      if (player.kickCooldown > 0) return;
+
+      player.kickCooldown = 0.42;
+      player.dashTimer = 0.16;
+
+      const dx = ball.x - player.x;
+      const dy = ball.y - player.y;
+      const dist = Math.hypot(dx, dy);
+
+      // Dash forward in current movement direction or toward ball
+      let dirX = player.vx;
+      let dirY = player.vy;
+      if (Math.hypot(dirX, dirY) < 10 && dist > 1) {
+        dirX = dx;
+        dirY = dy;
+      }
+      const len = Math.hypot(dirX, dirY) || 1;
+      player.vx = (dirX / len) * 540;
+      player.vy = (dirY / len) * 540;
+
+      // If within generous kick reach of the fireball, launch a FLARE SHOT!
+      const reach = player.radius + ball.radius + 32;
+      if (dist <= reach) {
+        const kickDirX = dist > 0.1 ? dx / dist : 1;
+        const kickDirY = dist > 0.1 ? dy / dist : 0;
+
+        // Slight auto-aim assist toward opponent goal if aiming generally right
+        let finalX = kickDirX;
+        let finalY = kickDirY;
+        if (kickDirX > 0.25) {
+          const goalCenterY = LOGICAL_H / 2 + (Math.random() - 0.5) * 70;
+          const toGoalX = FIELD_RIGHT - ball.x;
+          const toGoalY = goalCenterY - ball.y;
+          const toGoalLen = Math.hypot(toGoalX, toGoalY) || 1;
+          finalX = kickDirX * 0.72 + (toGoalX / toGoalLen) * 0.28;
+          finalY = kickDirY * 0.72 + (toGoalY / toGoalLen) * 0.28;
+          const norm = Math.hypot(finalX, finalY) || 1;
+          finalX /= norm;
+          finalY /= norm;
+        }
+
+        const blastSpeed = 760;
+        ball.vx = finalX * blastSpeed + player.vx * 0.2;
+        ball.vy = finalY * blastSpeed + player.vy * 0.2;
+        ball.superCharged = 0.85;
+
+        player.burnFlash = 0.25;
+        triggerScreenShake(0.18, 7);
+        sound.playFireKick(1.35);
+        spawnExplosion(ball.x, ball.y, 26, true);
+        spawnFloatingText(ball.x, ball.y - 24, 'FLARE SHOT!', '#fde047');
+      } else {
+        // Whiffed kick = quick dash burst
+        sound.playFireKick(0.5);
+      }
+    }
+
+    function triggerScreenShake(duration, intensity) {
+      state.shakeTime = Math.max(state.shakeTime, duration);
+      state.shakeIntensity = Math.max(state.shakeIntensity, intensity);
+    }
+
+    // ============================================================================
+    // 7. PARTICLE SYSTEM & GRASS SCORCH DECALS
+    // ============================================================================
+    function spawnFireParticle(x, y, vx, vy, size, life, isSmoke = false) {
+      if (fireParticles.length > 360) return;
+      fireParticles.push({
+        x,
+        y,
+        vx,
+        vy,
+        size,
+        maxLife: life,
+        life,
+        isSmoke
+      });
+    }
+
+    function spawnExplosion(x, y, count = 30, bright = false) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 60 + Math.random() * (bright ? 340 : 220);
+        spawnFireParticle(
+          x,
+          y,
+          Math.cos(angle) * speed,
+          Math.sin(angle) * speed,
+          5 + Math.random() * 9,
+          0.35 + Math.random() * 0.45,
+          false
+        );
+      }
+    }
+
+    function spawnFloatingText(x, y, text, color = '#fff') {
+      floatingTexts.push({
+        x,
+        y,
+        vy: -48,
+        text,
+        color,
+        life: 0.85,
+        maxLife: 0.85
+      });
+    }
+
+    function paintScorchMark(x, y, speed) {
+      // Only scorch inside the grass pitch
+      if (x < FIELD_LEFT || x > FIELD_RIGHT || y < FIELD_TOP || y > FIELD_BOTTOM) return;
+      const intensity = Math.min(0.24, 0.05 + (speed / 800) * 0.16);
+      const r = ball.radius * (0.85 + Math.random() * 0.35);
+
+      const grad = scorchCtx.createRadialGradient(x, y, 1, x, y, r);
+      grad.addColorStop(0, `rgba(18, 14, 10, ${intensity})`);
+      grad.addColorStop(0.6, `rgba(38, 26, 14, ${intensity * 0.65})`);
+      grad.addColorStop(1, 'rgba(38, 26, 14, 0)');
+
+      scorchCtx.fillStyle = grad;
+      scorchCtx.beginPath();
+      scorchCtx.arc(x, y, r, 0, Math.PI * 2);
+      scorchCtx.fill();
+    }
+
+    // ============================================================================
+    // 8. PHYSICS, AI & UPDATE LOOP
+    // ============================================================================
+    function update(dt) {
+      // Gradually fade old scorch marks so the grass doesn't turn pitch black forever
+      state.scorchFadeTimer += dt;
+      if (state.scorchFadeTimer >= 0.45) {
+        state.scorchFadeTimer = 0;
+        scorchCtx.globalCompositeOperation = 'destination-out';
+        scorchCtx.fillStyle = 'rgba(0, 0, 0, 0.025)';
+        scorchCtx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        scorchCtx.globalCompositeOperation = 'source-over';
+      }
+
+      // Decay visual timers
+      if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
+      if (state.netRippleLeft > 0) state.netRippleLeft = Math.max(0, state.netRippleLeft - dt * 2.5);
+      if (state.netRippleRight > 0) state.netRippleRight = Math.max(0, state.netRippleRight - dt * 2.5);
+
+      // Update particles even during goal celebrations
+      updateParticles(dt);
+
+      if (state.status === 'goal_pause') {
+        state.goalTimer -= dt;
+        // Keep ball bouncing gently inside the back of the net
+        ball.x += ball.vx * dt;
+        ball.y += ball.vy * dt;
+        ball.vx *= 0.92;
+        ball.vy *= 0.92;
+        emitBallFireTrail(dt);
+
+        if (state.goalTimer <= 0) {
+          if (state.scoreBlue >= WINNING_SCORE || state.scoreRed >= WINNING_SCORE) {
+            finishMatch();
+          } else {
+            state.status = 'playing';
+            resetPositionsForKickoff();
+            sound.playWhistle();
+            updateTicker(COMMENTARY_LINES[Math.floor(Math.random() * COMMENTARY_LINES.length)]);
+          }
+        }
+        return;
+      }
+
+      if (state.status !== 'playing') {
+        // Idle fire particles on start/gameover screen
+        emitBallFireTrail(dt);
+        return;
+      }
+
+      // --- UPDATE PLAYER MOVEMENT ---
+      player.kickCooldown = Math.max(0, player.kickCooldown - dt);
+      player.dashTimer = Math.max(0, player.dashTimer - dt);
+      player.burnFlash = Math.max(0, player.burnFlash - dt);
+
+      let moveX = 0;
+      let moveY = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+      if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+      if (moveX !== 0 || moveY !== 0) {
+        const len = Math.hypot(moveX, moveY);
+        moveX /= len;
+        moveY /= len;
+        if (player.dashTimer <= 0) {
+          player.vx += (moveX * player.maxSpeed - player.vx) * Math.min(1, dt * 14);
+          player.vy += (moveY * player.maxSpeed - player.vy) * Math.min(1, dt * 14);
+        }
+      } else if (pointer.active) {
+        const dx = pointer.targetX - player.x;
+        const dy = pointer.targetY - player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 8 && player.dashTimer <= 0) {
+          const speedFactor = Math.min(1, dist / 65);
+          const targetVx = (dx / dist) * player.maxSpeed * speedFactor;
+          const targetVy = (dy / dist) * player.maxSpeed * speedFactor;
+          player.vx += (targetVx - player.vx) * Math.min(1, dt * 14);
+          player.vy += (targetVy - player.vy) * Math.min(1, dt * 14);
+        } else if (player.dashTimer <= 0) {
+          player.vx *= Math.pow(0.001, dt);
+          player.vy *= Math.pow(0.001, dt);
+        }
+      } else if (player.dashTimer <= 0) {
+        // Smooth friction stop
+        player.vx *= Math.pow(0.0008, dt);
+        player.vy *= Math.pow(0.0008, dt);
+      }
+
+      player.x += player.vx * dt;
+      player.y += player.vy * dt;
+      constrainEntityToArena(player);
+
+      // --- UPDATE AI OPPONENT ---
+      updateAI(dt);
+      cpu.x += cpu.vx * dt;
+      cpu.y += cpu.vy * dt;
+      constrainEntityToArena(cpu);
+
+      // --- UPDATE FIREBALL PHYSICS ---
+      ball.superCharged = Math.max(0, ball.superCharged - dt);
+      ball.x += ball.vx * dt;
+      ball.y += ball.vy * dt;
+
+      // Rolling turf friction
+      const friction = Math.pow(0.46, dt);
+      ball.vx *= friction;
+      ball.vy *= friction;
+
+      const ballSpeed = Math.hypot(ball.vx, ball.vy);
+      ball.spin += ballSpeed * dt * 0.02;
+
+      // Scorch the grass beneath the fireball
+      paintScorchMark(ball.x, ball.y, ballSpeed);
+      emitBallFireTrail(dt);
+
+      // --- COLLISIONS ---
+      resolvePlayerBallCollision(player, true);
+      resolvePlayerBallCollision(cpu, false);
+      resolvePlayerPlayerCollision(player, cpu);
+      resolveBallWallsAndGoals();
+    }
+
+    function updateAI(dt) {
+      const cfg = DIFFICULTY_SETTINGS[state.difficulty];
+      cpu.kickCooldown = Math.max(0, cpu.kickCooldown - dt);
+      cpu.dashTimer = Math.max(0, cpu.dashTimer - dt);
+      cpu.burnFlash = Math.max(0, cpu.burnFlash - dt);
+
+      // Predict slightly where the fireball is heading
+      const predX = ball.x + ball.vx * 0.16;
+      const predY = ball.y + ball.vy * 0.16;
+
+      let targetX, targetY;
+
+      // If ball is dangerously close to CPU goal on the right, position defensively between ball and goal
+      if (predX > FIELD_RIGHT - 190 && Math.abs(predY - LOGICAL_H / 2) < 170) {
+        targetX = Math.min(FIELD_RIGHT - 28, predX + 18);
+        targetY = predY;
+      } else if (predX < LOGICAL_W * 0.36 && player.x < predX) {
+        // Player is attacking on left; CPU plays smart midfield/goalie sweep
+        targetX = FIELD_RIGHT - 135;
+        targetY = LOGICAL_H / 2 + (predY - LOGICAL_H / 2) * 0.55;
+      } else {
+        // Line up slightly behind the ball (to its right) to drive it toward the left goal
+        const angleToLeftGoal = Math.atan2(LOGICAL_H / 2 - predY, FIELD_LEFT - predX);
+        targetX = predX - Math.cos(angleToLeftGoal) * 26;
+        targetY = predY - Math.sin(angleToLeftGoal) * 26;
+      }
+
+      // Keep AI inside pitch bounds
+      targetX = Math.max(FIELD_LEFT + cpu.radius, Math.min(FIELD_RIGHT - cpu.radius, targetX));
+      targetY = Math.max(FIELD_TOP + cpu.radius, Math.min(FIELD_BOTTOM - cpu.radius, targetY));
+
+      const dx = targetX - cpu.x;
+      const dy = targetY - cpu.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > 4 && cpu.dashTimer <= 0) {
+        const desiredVx = (dx / dist) * cfg.aiSpeed;
+        const desiredVy = (dy / dist) * cfg.aiSpeed;
+        cpu.vx += (desiredVx - cpu.vx) * Math.min(1, dt * (6 + cfg.aiReaction * 45));
+        cpu.vy += (desiredVy - cpu.vy) * Math.min(1, dt * (6 + cfg.aiReaction * 45));
+      }
+
+      // AI power shot when close to ball and positioned to shoot left
+      const distToBall = Math.hypot(ball.x - cpu.x, ball.y - cpu.y);
+      if (distToBall < cpu.radius + ball.radius + 18 && cpu.kickCooldown <= 0 && cpu.x > ball.x - 6) {
+        cpu.kickCooldown = 0.75;
+        cpu.dashTimer = 0.14;
+
+        const aimY = LOGICAL_H / 2 + (Math.random() - 0.5) * (GOAL_HEIGHT * 0.75);
+        const shotDx = FIELD_LEFT - ball.x;
+        const shotDy = aimY - ball.y;
+        const shotLen = Math.hypot(shotDx, shotDy) || 1;
+
+        ball.vx = (shotDx / shotLen) * cfg.aiKickPower;
+        ball.vy = (shotDy / shotLen) * cfg.aiKickPower;
+        ball.superCharged = 0.65;
+        cpu.burnFlash = 0.22;
+
+        sound.playFireKick(1.1);
+        spawnExplosion(ball.x, ball.y, 18, true);
+      }
+    }
+
+    function constrainEntityToArena(entity) {
+      // Allow players slightly into goal mouths, but keep inside outer pitch walls
+      const inGoalY = entity.y > GOAL_TOP + entity.radius && entity.y < GOAL_BOTTOM - entity.radius;
+      const minX = inGoalY ? FIELD_LEFT - GOAL_DEPTH + entity.radius : FIELD_LEFT + entity.radius;
+      const maxX = inGoalY ? FIELD_RIGHT + GOAL_DEPTH - entity.radius : FIELD_RIGHT - entity.radius;
+
+      if (entity.x < minX) {
+        entity.x = minX;
+        if (entity.vx < 0) entity.vx *= -0.3;
+      } else if (entity.x > maxX) {
+        entity.x = maxX;
+        if (entity.vx > 0) entity.vx *= -0.3;
+      }
+
+      if (entity.y < FIELD_TOP + entity.radius) {
+        entity.y = FIELD_TOP + entity.radius;
+        if (entity.vy < 0) entity.vy *= -0.3;
+      } else if (entity.y > FIELD_BOTTOM - entity.radius) {
+        entity.y = FIELD_BOTTOM - entity.radius;
+        if (entity.vy > 0) entity.vy *= -0.3;
+      }
+    }
+
+    function resolvePlayerBallCollision(entity, isHuman) {
+      const dx = ball.x - entity.x;
+      const dy = ball.y - entity.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = entity.radius + ball.radius;
+
+      if (dist < minDist && dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+
+        // Separate overlap cleanly
+        const overlap = minDist - dist;
+        ball.x += nx * overlap;
+        ball.y += ny * overlap;
+
+        // Transfer momentum + lively arcade bounce off player boots
+        const relVx = ball.vx - entity.vx;
+        const relVy = ball.vy - entity.vy;
+        const relNormalVel = relVx * nx + relVy * ny;
+
+        if (relNormalVel < 0) {
+          const restitution = 0.72;
+          const impulse = -(1 + restitution) * relNormalVel;
+          ball.vx += nx * impulse + entity.vx * 0.55;
+          ball.vy += ny * impulse + entity.vy * 0.55;
+
+          // Ensure a brisk minimum dribble/kick speed on contact
+          const speed = Math.hypot(ball.vx, ball.vy);
+          if (speed < 240) {
+            ball.vx = nx * 260 + entity.vx * 0.5;
+            ball.vy = ny * 260 + entity.vy * 0.5;
+          }
+
+          // Cap max ball velocity
+          const cappedSpeed = Math.hypot(ball.vx, ball.vy);
+          if (cappedSpeed > 880) {
+            ball.vx = (ball.vx / cappedSpeed) * 880;
+            ball.vy = (ball.vy / cappedSpeed) * 880;
+          }
+
+          entity.burnFlash = 0.18;
+          sound.playFireKick(Math.min(1.2, cappedSpeed / 450));
+          spawnExplosion(ball.x - nx * ball.radius, ball.y - ny * ball.radius, 8, false);
+
+          // Occasional comedic "HOT!" reaction when touching the inexplicable fireball
+          if (isHuman && Math.random() < 0.14 && floatingTexts.length < 2) {
+            spawnFloatingText(entity.x, entity.y - 28, 'HOT!', '#fb923c');
+          }
+        }
+      }
+    }
+
+    function resolvePlayerPlayerCollision(a, b) {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = a.radius + b.radius;
+
+      if (dist < minDist && dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const overlap = (minDist - dist) * 0.5;
+
+        a.x -= nx * overlap;
+        a.y -= ny * overlap;
+        b.x += nx * overlap;
+        b.y += ny * overlap;
+
+        const dvx = b.vx - a.vx;
+        const dvy = b.vy - a.vy;
+        const dot = dvx * nx + dvy * ny;
+        if (dot < 0) {
+          const push = dot * 0.8;
+          a.vx += nx * push;
+          a.vy += ny * push;
+          b.vx -= nx * push;
+          b.vy -= ny * push;
+        }
+      }
+    }
+
+    function resolveBallWallsAndGoals() {
+      // Top and bottom pitch walls
+      if (ball.y - ball.radius < FIELD_TOP) {
+        ball.y = FIELD_TOP + ball.radius;
+        ball.vy = Math.abs(ball.vy) * 0.84;
+        spawnExplosion(ball.x, FIELD_TOP, 6, false);
+      } else if (ball.y + ball.radius > FIELD_BOTTOM) {
+        ball.y = FIELD_BOTTOM - ball.radius;
+        ball.vy = -Math.abs(ball.vy) * 0.84;
+        spawnExplosion(ball.x, FIELD_BOTTOM, 6, false);
+      }
+
+      // Check the 4 circular goalposts first for realistic post clangs!
+      const posts = [
+        { x: FIELD_LEFT, y: GOAL_TOP },
+        { x: FIELD_LEFT, y: GOAL_BOTTOM },
+        { x: FIELD_RIGHT, y: GOAL_TOP },
+        { x: FIELD_RIGHT, y: GOAL_BOTTOM }
+      ];
+
+      for (const post of posts) {
+        const dx = ball.x - post.x;
+        const dy = ball.y - post.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = ball.radius + POST_RADIUS;
+        if (dist < minDist && dist > 0.001) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          ball.x = post.x + nx * minDist;
+          ball.y = post.y + ny * minDist;
+
+          const dot = ball.vx * nx + ball.vy * ny;
+          if (dot < 0) {
+            ball.vx = (ball.vx - 2 * dot * nx) * 0.88;
+            ball.vy = (ball.vy - 2 * dot * ny) * 0.88;
+            sound.playPostClang();
+            triggerScreenShake(0.14, 6);
+            spawnExplosion(post.x, post.y, 14, true);
+            spawnFloatingText(post.x, post.y - 20, 'CLANG!', '#e2e8f0');
+          }
+        }
+      }
+
+      // Check if ball crossed completely into Left Goal (Red scores) or Right Goal (Blue scores)
+      const insideGoalMouthY = ball.y > GOAL_TOP && ball.y < GOAL_BOTTOM;
+
+      if (insideGoalMouthY) {
+        // Right goal (Player Blue scores!)
+        if (ball.x - ball.radius > FIELD_RIGHT + 6) {
+          handleGoalScored('blue');
+          return;
+        }
+        // Left goal (CPU Red scores!)
+        if (ball.x + ball.radius < FIELD_LEFT - 6) {
+          handleGoalScored('red');
+          return;
+        }
+      } else {
+        // Bounce off outer endlines outside the goal mouths
+        if (ball.x - ball.radius < FIELD_LEFT) {
+          ball.x = FIELD_LEFT + ball.radius;
+          ball.vx = Math.abs(ball.vx) * 0.84;
+          spawnExplosion(FIELD_LEFT, ball.y, 6, false);
+        } else if (ball.x + ball.radius > FIELD_RIGHT) {
+          ball.x = FIELD_RIGHT - ball.radius;
+          ball.vx = -Math.abs(ball.vx) * 0.84;
+          spawnExplosion(FIELD_RIGHT, ball.y, 6, false);
+        }
+      }
+    }
+
+    function handleGoalScored(scorer) {
+      state.status = 'goal_pause';
+      state.goalTimer = 1.95;
+      state.lastScorer = scorer;
+
+      if (scorer === 'blue') {
+        state.scoreBlue += 1;
+        state.netRippleRight = 1.0;
+        spawnFloatingText(FIELD_RIGHT - 40, ball.y, 'GOAL!! +1', '#60a5fa');
+      } else {
+        state.scoreRed += 1;
+        state.netRippleLeft = 1.0;
+        spawnFloatingText(FIELD_LEFT + 40, ball.y, 'CPU GOAL!', '#f87171');
+      }
+
+      updateScoreHUD();
+      sound.playGoalHorn();
+      triggerScreenShake(0.42, 14);
+      spawnExplosion(ball.x, ball.y, 55, true);
+
+      const line = GOAL_COMMENTARY[Math.floor(Math.random() * GOAL_COMMENTARY.length)];
+      updateTicker(line);
+    }
+
+    function finishMatch() {
+      state.status = 'gameover';
+      const playerWon = state.scoreBlue > state.scoreRed;
+
+      document.getElementById('modalIcon').textContent = playerWon ? '🏆🔥' : '🚒🔥';
+      document.getElementById('modalTitle').textContent = playerWon ? 'Inferno Victory!' : 'Scorched Defeat!';
+      document.getElementById('modalDesc').innerHTML = playerWon
+        ? `You defeated the CPU <strong>${state.scoreBlue} - ${state.scoreRed}</strong>! The ball is still burning furiously in the trophy case for no discernible reason.`
+        : `The CPU won <strong>${state.scoreRed} - ${state.scoreBlue}</strong>. The turf is ruined and nobody still knows why the ball was on fire.`;
+      document.getElementById('startBtn').textContent = 'Play Rematch';
+      document.getElementById('gameOverlay').classList.remove('hidden');
+    }
+
+    function emitBallFireTrail(dt) {
+      const speed = Math.hypot(ball.vx, ball.vy);
+      const count = speed > 300 ? 4 : 2;
+
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const offset = Math.random() * (ball.radius * 0.65);
+        const px = ball.x + Math.cos(angle) * offset;
+        const py = ball.y + Math.sin(angle) * offset;
+
+        // Flames rise upward and trail slightly opposite ball motion
+        const vx = -ball.vx * 0.14 + (Math.random() - 0.5) * 45;
+        const vy = -ball.vy * 0.14 - (35 + Math.random() * 65);
+        const size = (ball.superCharged > 0 ? 11 : 8) + Math.random() * 6;
+        const life = 0.25 + Math.random() * 0.28;
+
+        spawnFireParticle(px, py, vx, vy, size, life, false);
+      }
+
+      // Occasional dark smoke wisp rising above the flames
+      if (Math.random() < 0.45) {
+        spawnFireParticle(
+          ball.x + (Math.random() - 0.5) * 10,
+          ball.y - 6,
+          (Math.random() - 0.5) * 24,
+          -55 - Math.random() * 40,
+          9 + Math.random() * 7,
+          0.55 + Math.random() * 0.35,
+          true
+        );
+      }
+    }
+
+    function updateParticles(dt) {
+      for (let i = fireParticles.length - 1; i >= 0; i--) {
+        const p = fireParticles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          fireParticles.splice(i, 1);
+          continue;
+        }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.isSmoke) {
+          p.size += dt * 10;
+        } else {
+          p.size *= Math.pow(0.18, dt);
+        }
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.life -= dt;
+        if (ft.life <= 0) {
+          floatingTexts.splice(i, 1);
+          continue;
+        }
+        ft.y += ft.vy * dt;
+      }
+    }
+
+    // ============================================================================
+    // 9. RENDERING PIPELINE (STADIUM, SCORCH LAYER, GOALS, PLAYERS, FIREBALL)
+    // ============================================================================
+    function render() {
+      ctx.save();
+
+      // Scale logical 1000x600 coordinate space to actual device pixel canvas
+      const scaleX = canvas.width / LOGICAL_W;
+      const scaleY = canvas.height / LOGICAL_H;
+      ctx.scale(scaleX, scaleY);
+
+      // Apply camera screen shake
+      if (state.shakeTime > 0) {
+        const mag = state.shakeIntensity * (state.shakeTime / 0.4);
+        ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+      }
+
+      drawPitch();
+
+      // Composite persistent scorch marks onto the grass
+      ctx.drawImage(scorchCanvas, 0, 0);
+
+      drawPitchLines();
+      drawGoals();
+
+      // Dynamic warm firelight glow cast onto the turf around the fireball
+      drawFireGroundGlow();
+
+      // Draw smoke particles behind players/ball
+      drawParticles(true);
+
+      // Draw Players
+      drawPlayer(player, 'YOU');
+      drawPlayer(cpu, 'CPU');
+
+      // Draw Additive Flame Particles & The Unexplained Fireball
+      drawParticles(false);
+      drawFireball();
+
+      // Draw Floating Arcade Callouts ("FLARE SHOT!", "HOT!", "CLANG!")
+      drawFloatingTexts();
+
+      // Goal Banner Flash on Screen
+      if (state.status === 'goal_pause') {
+        drawGoalBanner();
+      }
+
+      ctx.restore();
+    }
+
+    function drawPitch() {
+      // Dark stadium apron around the grass
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+      // Striped emerald turf
+      const stripeCount = 12;
+      const stripeW = FIELD_W / stripeCount;
+      for (let i = 0; i < stripeCount; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#15803d' : '#166534';
+        ctx.fillRect(FIELD_LEFT + i * stripeW, FIELD_TOP, stripeW + 0.5, FIELD_H);
+      }
+
+      // Subtle vignette darkening around pitch edges
+      const vig = ctx.createRadialGradient(
+        LOGICAL_W / 2, LOGICAL_H / 2, FIELD_W * 0.25,
+        LOGICAL_W / 2, LOGICAL_H / 2, FIELD_W * 0.65
+      );
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, 'rgba(2, 6, 23, 0.32)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(FIELD_LEFT, FIELD_TOP, FIELD_W, FIELD_H);
+    }
+
+    function drawPitchLines() {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 3;
+
+      // Outer touchlines & endlines
+      ctx.strokeRect(FIELD_LEFT, FIELD_TOP, FIELD_W, FIELD_H);
+
+      // Halfway line
+      ctx.beginPath();
+      ctx.moveTo(LOGICAL_W / 2, FIELD_TOP);
+      ctx.lineTo(LOGICAL_W / 2, FIELD_BOTTOM);
+      ctx.stroke();
+
+      // Center circle & kickoff spot
+      ctx.beginPath();
+      ctx.arc(LOGICAL_W / 2, LOGICAL_H / 2, 74, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.beginPath();
+      ctx.arc(LOGICAL_W / 2, LOGICAL_H / 2, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Penalty boxes (Left & Right)
+      const boxW = 125;
+      const boxH = 290;
+      ctx.strokeRect(FIELD_LEFT, LOGICAL_H / 2 - boxH / 2, boxW, boxH);
+      ctx.strokeRect(FIELD_RIGHT - boxW, LOGICAL_H / 2 - boxH / 2, boxW, boxH);
+    }
+
+    function drawGoals() {
+      // Left Goal Box & Net
+      drawSingleGoal(FIELD_LEFT - GOAL_DEPTH, GOAL_TOP, GOAL_DEPTH, GOAL_HEIGHT, true, state.netRippleLeft);
+      // Right Goal Box & Net
+      drawSingleGoal(FIELD_RIGHT, GOAL_TOP, GOAL_DEPTH, GOAL_HEIGHT, false, state.netRippleRight);
+
+      // Goalposts (4 solid metallic posts)
+      const posts = [
+        { x: FIELD_LEFT, y: GOAL_TOP },
+        { x: FIELD_LEFT, y: GOAL_BOTTOM },
+        { x: FIELD_RIGHT, y: GOAL_TOP },
+        { x: FIELD_RIGHT, y: GOAL_BOTTOM }
+      ];
+
+      posts.forEach((p) => {
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, POST_RADIUS, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#475569';
+        ctx.stroke();
+      });
+    }
+
+    function drawSingleGoal(x, y, w, h, isLeft, ripple) {
+      ctx.save();
+      const bulge = isLeft ? -ripple * 16 : ripple * 16;
+
+      // Net background tint
+      ctx.fillStyle = isLeft ? 'rgba(59, 130, 246, 0.14)' : 'rgba(239, 68, 68, 0.14)';
+      ctx.fillRect(x, y, w, h);
+
+      // Crosshatch net mesh
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      const step = 14;
+      for (let gx = x; gx <= x + w; gx += step) {
+        ctx.moveTo(gx, y);
+        ctx.quadraticCurveTo(gx + bulge, y + h / 2, gx, y + h);
+      }
+      for (let gy = y; gy <= y + h; gy += step) {
+        ctx.moveTo(x, gy);
+        ctx.lineTo(x + w, gy);
+      }
+      ctx.stroke();
+
+      // Goal frame outline
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 3.5;
+      ctx.strokeRect(x, y, w, h);
+      ctx.restore();
+    }
+
+    function drawFireGroundGlow() {
+      const flicker = 0.92 + Math.random() * 0.16;
+      const glowRadius = (ball.superCharged > 0 ? 150 : 110) * flicker;
+      const grad = ctx.createRadialGradient(ball.x, ball.y, 6, ball.x, ball.y, glowRadius);
+      grad.addColorStop(0, 'rgba(251, 146, 60, 0.38)');
+      grad.addColorStop(0.5, 'rgba(234, 88, 12, 0.14)');
+      grad.addColorStop(1, 'rgba(234, 88, 12, 0)');
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, glowRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawPlayer(entity, label) {
+      ctx.save();
+
+      // Kick readiness ring around player
+      if (entity === player && player.kickCooldown <= 0) {
+        ctx.strokeStyle = 'rgba(147, 197, 253, 0.32)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(entity.x, entity.y, entity.radius + 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Ground drop shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      ctx.beginPath();
+      ctx.ellipse(entity.x, entity.y + 6, entity.radius, entity.radius * 0.85, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Player body circle
+      ctx.fillStyle = entity.burnFlash > 0 ? '#fb923c' : entity.color;
+      ctx.beginPath();
+      ctx.arc(entity.x, entity.y, entity.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Jersey inner trim
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      // Inner shoulder stripe accent
+      ctx.fillStyle = entity.accent;
+      ctx.beginPath();
+      ctx.arc(entity.x, entity.y, entity.radius * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Clean floating label
+      ctx.font = '700 11px "Chakra Petch", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.fillText(label, entity.x, entity.y - entity.radius - 8);
+
+      ctx.restore();
+    }
+
+    function drawParticles(smokeOnly) {
+      ctx.save();
+      ctx.globalCompositeOperation = smokeOnly ? 'source-over' : 'lighter';
+
+      for (const p of fireParticles) {
+        if (p.isSmoke !== smokeOnly) continue;
+        const ratio = Math.max(0, p.life / p.maxLife);
+
+        if (p.isSmoke) {
+          ctx.fillStyle = `rgba(30, 41, 59, ${ratio * 0.35})`;
+        } else {
+          // Shift color from white-yellow core -> bright orange -> deep red ember
+          if (ratio > 0.65) {
+            ctx.fillStyle = `rgba(254, 240, 138, ${ratio * 0.9})`;
+          } else if (ratio > 0.3) {
+            ctx.fillStyle = `rgba(249, 115, 22, ${ratio * 0.85})`;
+          } else {
+            ctx.fillStyle = `rgba(220, 38, 38, ${ratio * 0.75})`;
+          }
+        }
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(0.5, p.size), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawFireball() {
+      ctx.save();
+      ctx.translate(ball.x, ball.y);
+
+      // Outer flickering corona
+      const pulse = 1 + Math.sin(performance.now() * 0.025) * 0.09;
+      const coronaGrad = ctx.createRadialGradient(0, 0, ball.radius * 0.3, 0, 0, ball.radius * 1.9 * pulse);
+      coronaGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+      coronaGrad.addColorStop(0.35, 'rgba(253, 224, 71, 0.9)');
+      coronaGrad.addColorStop(0.7, 'rgba(234, 88, 12, 0.55)');
+      coronaGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+
+      ctx.fillStyle = coronaGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, ball.radius * 1.9 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Core soccer sphere (white-hot plasma with faint pentagon pattern so you know it's a soccer ball!)
+      ctx.rotate(ball.spin);
+      const coreGrad = ctx.createRadialGradient(-3, -3, 2, 0, 0, ball.radius);
+      coreGrad.addColorStop(0, '#ffffff');
+      coreGrad.addColorStop(0.55, '#fde047');
+      coreGrad.addColorStop(1, '#ea580c');
+
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle glowing pentagon seams to remind you this used to be a normal soccer ball
+      ctx.strokeStyle = 'rgba(154, 52, 18, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      const sides = 5;
+      const polyR = ball.radius * 0.45;
+      for (let i = 0; i <= sides; i++) {
+        const a = (i * Math.PI * 2) / sides;
+        const px = Math.cos(a) * polyR;
+        const py = Math.sin(a) * polyR;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawFloatingTexts() {
+      ctx.save();
+      ctx.font = 'italic 700 16px "Chakra Petch", sans-serif';
+      ctx.textAlign = 'center';
+
+      for (const ft of floatingTexts) {
+        const alpha = Math.min(1, ft.life / (ft.maxLife * 0.4));
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(ft.text, ft.x + 1.5, ft.y + 1.5);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.restore();
+    }
+
+    function drawGoalBanner() {
+      ctx.save();
+      const isBlue = state.lastScorer === 'blue';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fillRect(0, LOGICAL_H / 2 - 48, LOGICAL_W, 96);
+
+      ctx.font = 'italic 700 46px "Chakra Petch", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = isBlue ? '#60a5fa' : '#f87171';
+      ctx.fillText(isBlue ? '🔥 GOAL FOR YOU! 🔥' : '🔥 CPU SCORES! 🔥', LOGICAL_W / 2, LOGICAL_H / 2);
+      ctx.restore();
+    }
+
+    // ============================================================================
+    // 10. MAIN ANIMATION LOOP & WINDOW ONLOAD INITIALIZATION
+    // ============================================================================
+    function gameLoop(timestamp) {
+      if (!state.lastTime) state.lastTime = timestamp;
+      const dt = Math.min(0.05, (timestamp - state.lastTime) / 1000);
+      state.lastTime = timestamp;
+
+      update(dt);
+      render();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    window.onload = function () {
+      resizeCanvas();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
