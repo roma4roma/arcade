@@ -1,0 +1,1525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Trace Zen — Precision Shape Tracing</title>
+    <!-- Load Tailwind CSS for layout utilities -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Google Font: Outfit & JetBrains Mono for crisp arcade-zen typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Core reset & tablet touch optimization */
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            touch-action: none; /* Prevents pinch-zoom, pull-to-refresh, and scrolling on tablets */
+            background-color: #090d16;
+            color: #f8fafc;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        .font-mono-num {
+            font-family: 'JetBrains Mono', monospace;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Ambient background glow */
+        .bg-grid-pattern {
+            background-image: 
+                radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.08) 0%, rgba(9, 13, 22, 0) 65%),
+                linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+            background-size: 100% 100%, 36px 36px, 36px 36px;
+        }
+
+        /* Canvas styling */
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            cursor: crosshair;
+        }
+
+        /* Custom Arcade-Zen Buttons */
+        .btn-zen {
+            transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.15s ease, background-color 0.15s ease;
+        }
+        .btn-zen:active {
+            transform: scale(0.95);
+        }
+
+        /* Horizontal custom scrollbar hiding for shape selector pills */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Modal entrance animation */
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.9) translateY(12px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-pop-in {
+            animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 15px rgba(56, 189, 248, 0.35); }
+            50% { box-shadow: 0 0 28px rgba(56, 189, 248, 0.7); }
+        }
+        .glow-active {
+            animation: pulseGlow 2s infinite;
+        }
+    </style>
+</head>
+<body class="bg-grid-pattern flex flex-col justify-between select-none">
+
+    <!-- TOP HUD HEADER -->
+    <header class="w-full px-4 sm:px-6 pt-3 pb-2 flex flex-wrap items-center justify-between gap-2 z-20 bg-slate-950/70 backdrop-blur-md border-b border-slate-800/80">
+        <!-- Brand & Mode Switcher -->
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
+                <svg class="w-6 h-6 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+                </svg>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-none">TRACE ZEN</h1>
+                    <span id="roundLabel" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 tracking-wide uppercase">Shape 1 of 8</span>
+                </div>
+                <!-- Segmented Mode Switcher -->
+                <div class="inline-flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5 mt-1">
+                    <button id="modeRunBtn" class="px-2.5 py-1 rounded-md text-xs font-extrabold transition-colors bg-cyan-500 text-slate-950">
+                        Full Run (8)
+                    </button>
+                    <button id="modePracticeBtn" class="px-2.5 py-1 rounded-md text-xs font-bold transition-colors text-slate-400 hover:text-white">
+                        Practice
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Live Telemetry (Timer & Accuracy) -->
+        <div class="flex items-center gap-3 sm:gap-5 bg-slate-900/90 border border-slate-800 px-4 py-1.5 rounded-2xl shadow-inner">
+            <div class="text-center">
+                <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Time</div>
+                <div id="liveTimer" class="font-mono-num text-base sm:text-lg font-bold text-slate-100">0.00s</div>
+            </div>
+            <div class="w-px h-7 bg-slate-800"></div>
+            <div class="text-center">
+                <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Accuracy</div>
+                <div id="liveAccuracy" class="font-mono-num text-base sm:text-lg font-bold text-emerald-400">--%</div>
+            </div>
+        </div>
+
+        <!-- Run Score / Shape Best & Audio Toggle -->
+        <div class="flex items-center gap-2 sm:gap-3">
+            <div id="scoreBox" class="flex flex-col items-end bg-slate-900/90 border border-slate-800 px-3 py-1.5 rounded-xl">
+                <span id="scoreBoxLabel" class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Run Score</span>
+                <span id="scoreBoxValue" class="font-mono-num text-sm sm:text-base font-bold text-amber-400">0</span>
+            </div>
+            
+            <!-- Sound Toggle Button -->
+            <button id="muteBtn" aria-label="Toggle Sound" class="btn-zen p-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center">
+                <svg id="soundOnIcon" class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z" />
+                </svg>
+                <svg id="soundOffIcon" class="w-5 h-5 text-slate-500 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75L19.5 12m0 0l2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z" />
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN CENTRAL CANVAS STAGE -->
+    <main class="relative flex-1 w-full overflow-hidden flex items-center justify-center">
+        <!-- Dynamic Prompt Banner -->
+        <div id="instructionBanner" class="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-10 px-4 py-1.5 rounded-full bg-slate-900/80 border border-slate-700/70 backdrop-blur-sm text-xs sm:text-sm font-medium text-slate-300 shadow-lg transition-opacity duration-300 whitespace-nowrap">
+            Touch &amp; hold the <span class="text-emerald-400 font-bold">START</span> dot to trace the <span id="targetShapeName" class="text-white font-bold">Circle</span>
+        </div>
+
+        <!-- Toast / Inline Feedback Message (Replaces alert) -->
+        <div id="toastMessage" class="pointer-events-none opacity-0 transition-all duration-300 absolute bottom-6 left-1/2 -translate-x-1/2 z-20 px-5 py-2.5 rounded-2xl bg-amber-500/95 text-slate-950 font-bold text-sm shadow-xl">
+            Trace further around the shape before lifting!
+        </div>
+
+        <!-- Interactive HTML5 Drawing Canvas -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- RESULTS MODAL OVERLAY -->
+        <div id="resultModal" class="hidden absolute inset-0 z-30 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+            <div class="animate-pop-in w-full max-w-md bg-slate-900 border border-slate-700/90 rounded-3xl p-6 sm:p-7 shadow-2xl text-center relative overflow-hidden">
+                <!-- Decorative top glow -->
+                <div class="absolute -top-24 left-1/2 -translate-x-1/2 w-64 h-48 bg-cyan-500/20 blur-3xl pointer-events-none"></div>
+
+                <!-- New High Score Badge -->
+                <div id="newRecordBadge" class="hidden inline-block px-3 py-1 mb-2 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-extrabold tracking-wider uppercase">
+                    ★ New Shape Best! ★
+                </div>
+
+                <h2 id="resultTitle" class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Clean Trace!</h2>
+                <p id="resultSubtitle" class="text-sm text-slate-400 mt-0.5">Circle Completed</p>
+
+                <!-- 3-Star Rating Display -->
+                <div id="starContainer" class="flex items-center justify-center gap-3 my-4">
+                    <!-- Stars injected dynamically via JS -->
+                </div>
+
+                <!-- Score Breakdown Grid -->
+                <div class="grid grid-cols-3 gap-2.5 my-5 bg-slate-950/80 p-3.5 rounded-2xl border border-slate-800">
+                    <div class="flex flex-col">
+                        <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Accuracy</span>
+                        <span id="statAccuracy" class="font-mono-num text-lg sm:text-xl font-bold text-emerald-400 mt-0.5">96%</span>
+                    </div>
+                    <div class="flex flex-col border-x border-slate-800">
+                        <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Time</span>
+                        <span id="statTime" class="font-mono-num text-lg sm:text-xl font-bold text-cyan-300 mt-0.5">1.84s</span>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Speed Bonus</span>
+                        <span id="statSpeedBonus" class="font-mono-num text-lg sm:text-xl font-bold text-amber-400 mt-0.5">+240</span>
+                    </div>
+                </div>
+
+                <!-- Final Total Score -->
+                <div class="mb-6">
+                    <div class="text-xs uppercase tracking-widest text-slate-400 font-bold">Total Score</div>
+                    <div id="statTotalScore" class="font-mono-num text-4xl sm:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-white to-emerald-300 mt-1">
+                        945
+                    </div>
+                    <div class="text-xs text-slate-500 mt-1">out of 1,000 pts</div>
+                </div>
+
+                <!-- Touch-Friendly Action Buttons -->
+                <div class="flex items-center gap-3">
+                    <button id="retryBtn" class="btn-zen flex-1 py-3.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-base flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                        </svg>
+                        Retry
+                    </button>
+                    <button id="nextBtn" class="btn-zen flex-[1.4] py-3.5 px-5 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-extrabold text-base shadow-lg shadow-cyan-500/25 flex items-center justify-center gap-2">
+                        <span id="nextBtnText">Next Shape</span>
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- FINAL RUN SUMMARY MODAL (END OF 8-SHAPE CAMPAIGN) -->
+        <div id="finalSummaryModal" class="hidden absolute inset-0 z-40 bg-slate-950/90 backdrop-blur-lg flex items-center justify-center p-3 sm:p-5">
+            <div class="animate-pop-in w-full max-w-lg max-h-[92vh] flex flex-col bg-slate-900 border border-slate-700/90 rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden">
+                <!-- Ambient Top Glow -->
+                <div class="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-48 bg-amber-500/20 blur-3xl pointer-events-none"></div>
+
+                <!-- Header & Grade -->
+                <div class="text-center shrink-0">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-xs font-extrabold tracking-wider uppercase mb-1.5">
+                        8-Shape Run Complete
+                    </div>
+                    <div class="flex items-center justify-center gap-3">
+                        <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Final Score</h2>
+                        <span id="finalGradeBadge" class="px-3 py-0.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-xl sm:text-2xl shadow-lg shadow-amber-500/30">
+                            S
+                        </span>
+                    </div>
+
+                    <div class="mt-1">
+                        <span id="finalTotalScore" class="font-mono-num text-4xl sm:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-white to-cyan-300">
+                            0
+                        </span>
+                        <span class="font-mono-num text-sm sm:text-base text-slate-400 font-bold"> / 8,000</span>
+                    </div>
+
+                    <!-- Overall Run Metrics -->
+                    <div class="grid grid-cols-2 gap-2.5 mt-3 bg-slate-950/80 p-2.5 rounded-2xl border border-slate-800">
+                        <div>
+                            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Avg Accuracy</div>
+                            <div id="finalAvgAccuracy" class="font-mono-num text-base sm:text-lg font-bold text-emerald-400">0%</div>
+                        </div>
+                        <div class="border-l border-slate-800">
+                            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Total Time</div>
+                            <div id="finalTotalTime" class="font-mono-num text-base sm:text-lg font-bold text-cyan-300">0.00s</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Per-Shape Breakdown List -->
+                <div class="my-3.5 flex-1 overflow-y-auto pr-1 space-y-1.5 border-y border-slate-800/80 py-2.5">
+                    <div class="grid grid-cols-12 text-[10px] uppercase tracking-wider text-slate-400 font-bold px-2.5 pb-1">
+                        <div class="col-span-5">Shape</div>
+                        <div class="col-span-3 text-right">Accuracy</div>
+                        <div class="col-span-2 text-right">Time</div>
+                        <div class="col-span-2 text-right">Pts</div>
+                    </div>
+                    <div id="finalBreakdownList" class="space-y-1.5">
+                        <!-- Per-shape rows injected via JS -->
+                    </div>
+                </div>
+
+                <!-- Actions -->
+                <div class="flex items-center gap-3 shrink-0 pt-1">
+                    <button id="switchToPracticeFromFinalBtn" class="btn-zen flex-1 py-3.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-sm sm:text-base">
+                        Practice Mode
+                    </button>
+                    <button id="playFullRunAgainBtn" class="btn-zen flex-[1.6] py-3.5 px-5 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-extrabold text-sm sm:text-base shadow-lg shadow-cyan-500/25 flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                        </svg>
+                        Play Full Run Again
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- BOTTOM SHAPE SELECTOR BAR (Tablet-Optimized Touch Pills) -->
+    <footer class="w-full px-3 sm:px-6 py-2.5 bg-slate-950/85 backdrop-blur-md border-t border-slate-800/80 z-20 flex items-center justify-between gap-2">
+        <!-- Run Progress Indicator (Visible in Run Mode) -->
+        <div id="runProgressBadge" class="shrink-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-cyan-300 hidden sm:flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+            <span>Campaign Run</span>
+        </div>
+
+        <!-- Scrollable Shape Selector Pills -->
+        <div id="shapeSelectorBar" class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 px-1 flex-1 justify-start sm:justify-center">
+            <!-- Shape buttons populated dynamically -->
+        </div>
+
+        <!-- Quick Reset Current Canvas Button -->
+        <button id="clearCanvasBtn" title="Reset Current Shape" class="btn-zen shrink-0 p-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-300">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+            </svg>
+        </button>
+    </footer>
+
+    <script>
+        /**
+         * TRACE ZEN - Precision Touch Shape-Tracing Game
+         * Architecture:
+         * 1. WebAudio Synthesizer (zero external audio dependencies, subtle tactile chimes)
+         * 2. Parametric Shape Generator (normalizes shapes to responsive viewport coordinates)
+         * 3. Geometry & Scoring Engine (closest-point segment projection, path coverage bins, speed curve)
+         * 4. High-DPI Canvas Renderer with Particle System & Real-time Accuracy Color Shifting
+         */
+
+        // ==========================================
+        // 1. WEB AUDIO API SOUND ENGINE
+        // ==========================================
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            playStart() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.exponentialRampToValueAtTime(660, now + 0.12);
+
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            }
+
+            playComplete(stars = 3, isHighScore = false) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                // Uplifting pentatonic chord arpeggio based on star rating
+                const notes = stars === 3 
+                    ? [523.25, 659.25, 783.99, 1046.50] // C5, E5, G5, C6
+                    : stars === 2 
+                        ? [523.25, 659.25, 783.99] 
+                        : [440, 523.25];
+
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = isHighScore ? 'triangle' : 'sine';
+                    const startTime = now + idx * 0.075;
+                    osc.frequency.setValueAtTime(freq, startTime);
+
+                    gain.gain.setValueAtTime(0.001, startTime);
+                    gain.gain.linearRampToValueAtTime(0.16, startTime + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.45);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(startTime);
+                    osc.stop(startTime + 0.46);
+                });
+            }
+
+            playPop() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(320, now);
+                osc.frequency.exponentialRampToValueAtTime(180, now + 0.08);
+
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.09);
+            }
+        }
+
+        const audio = new SoundEngine();
+
+        // ==========================================
+        // 2. SHAPE DEFINITIONS & GEOMETRY GENERATORS
+        // ==========================================
+        // Each generator returns an array of normalized points {x, y} in [-1, 1] space
+        // along with whether the shape is a closed loop and its par time (ideal target seconds).
+        const SHAPES = [
+            {
+                id: 'circle',
+                name: 'Circle',
+                closed: true,
+                parTime: 2.2,
+                generate: (samples = 180) => {
+                    const pts = [];
+                    for (let i = 0; i <= samples; i++) {
+                        // Start at top (-PI/2) and move clockwise
+                        const t = -Math.PI / 2 + (i / samples) * Math.PI * 2;
+                        pts.push({ x: Math.cos(t) * 0.82, y: Math.sin(t) * 0.82 });
+                    }
+                    return pts;
+                }
+            },
+            {
+                id: 'triangle',
+                name: 'Triangle',
+                closed: true,
+                parTime: 2.3,
+                generate: (samples = 180) => {
+                    const vertices = [
+                        { x: 0, y: -0.84 },
+                        { x: 0.82, y: 0.66 },
+                        { x: -0.82, y: 0.66 },
+                        { x: 0, y: -0.84 }
+                    ];
+                    return interpolatePolyline(vertices, samples);
+                }
+            },
+            {
+                id: 'square',
+                name: 'Square',
+                closed: true,
+                parTime: 2.5,
+                generate: (samples = 200) => {
+                    const s = 0.74;
+                    const vertices = [
+                        { x: -s, y: -s },
+                        { x: s, y: -s },
+                        { x: s, y: s },
+                        { x: -s, y: s },
+                        { x: -s, y: -s }
+                    ];
+                    return interpolatePolyline(vertices, samples);
+                }
+            },
+            {
+                id: 'hexagon',
+                name: 'Hexagon',
+                closed: true,
+                parTime: 2.8,
+                generate: (samples = 210) => {
+                    const vertices = [];
+                    const r = 0.84;
+                    for (let i = 0; i <= 6; i++) {
+                        const angle = -Math.PI / 2 + (i * Math.PI) / 3;
+                        vertices.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
+                    }
+                    return interpolatePolyline(vertices, samples);
+                }
+            },
+            {
+                id: 'heart',
+                name: 'Heart',
+                closed: true,
+                parTime: 3.1,
+                generate: (samples = 220) => {
+                    const pts = [];
+                    for (let i = 0; i <= samples; i++) {
+                        const t = (i / samples) * Math.PI * 2;
+                        // Parametric heart curve
+                        const rawX = 16 * Math.pow(Math.sin(t), 3);
+                        const rawY = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+                        pts.push({ x: rawX / 18.5, y: (rawY - 1.5) / 18.5 });
+                    }
+                    return pts;
+                }
+            },
+            {
+                id: 'star',
+                name: 'Star',
+                closed: true,
+                parTime: 3.6,
+                generate: (samples = 260) => {
+                    const vertices = [];
+                    const outerR = 0.88;
+                    const innerR = 0.38;
+                    for (let i = 0; i <= 10; i++) {
+                        const r = i % 2 === 0 ? outerR : innerR;
+                        const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+                        vertices.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
+                    }
+                    return interpolatePolyline(vertices, samples);
+                }
+            },
+            {
+                id: 'infinity',
+                name: 'Infinity',
+                closed: true,
+                parTime: 3.4,
+                generate: (samples = 240) => {
+                    const pts = [];
+                    for (let i = 0; i <= samples; i++) {
+                        // Lemniscate of Bernoulli starting from center crossing
+                        const t = (i / samples) * Math.PI * 2;
+                        const scale = 0.92 / (1 + Math.pow(Math.cos(t), 2));
+                        const x = scale * Math.sin(t);
+                        const y = scale * Math.sin(t) * Math.cos(t) * 1.15;
+                        pts.push({ x, y });
+                    }
+                    return pts;
+                }
+            },
+            {
+                id: 'spiral',
+                name: 'Spiral',
+                closed: false, // Open path with clear start & end
+                parTime: 3.5,
+                generate: (samples = 240) => {
+                    const pts = [];
+                    const turns = 2.25;
+                    for (let i = 0; i <= samples; i++) {
+                        const frac = i / samples;
+                        const angle = -Math.PI / 2 + frac * turns * Math.PI * 2;
+                        const r = 0.14 + frac * 0.74;
+                        pts.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
+                    }
+                    return pts;
+                }
+            }
+        ];
+
+        // Helper to evenly subdivide straight-edge polygons into uniform sample points
+        function interpolatePolyline(vertices, totalSamples) {
+            const segLengths = [];
+            let totalLen = 0;
+            for (let i = 0; i < vertices.length - 1; i++) {
+                const d = Math.hypot(vertices[i + 1].x - vertices[i].x, vertices[i + 1].y - vertices[i].y);
+                segLengths.push(d);
+                totalLen += d;
+            }
+
+            const pts = [];
+            for (let s = 0; s <= totalSamples; s++) {
+                const targetDist = (s / totalSamples) * totalLen;
+                let accum = 0;
+                for (let i = 0; i < segLengths.length; i++) {
+                    if (accum + segLengths[i] >= targetDist || i === segLengths.length - 1) {
+                        const localT = segLengths[i] === 0 ? 0 : (targetDist - accum) / segLengths[i];
+                        pts.push({
+                            x: vertices[i].x + (vertices[i + 1].x - vertices[i].x) * localT,
+                            y: vertices[i].y + (vertices[i + 1].y - vertices[i].y) * localT
+                        });
+                        break;
+                    }
+                    accum += segLengths[i];
+                }
+            }
+            return pts;
+        }
+
+        // ==========================================
+        // 3. GAME STATE & CONFIGURATION
+        // ==========================================
+        const state = {
+            gameMode: 'run',       // 'run' (8-shape progression) | 'practice' (single shape repeat)
+            currentShapeIndex: 0,
+            targetPoints: [],      // Screen-space target path points
+            pathTotalLength: 0,    // Pixel length of current target shape
+            shapeRadius: 150,      // Responsive scale radius
+            centerX: 0,
+            centerY: 0,
+
+            // Active Tracing State
+            isDrawing: false,
+            isCompleted: false,
+            userPoints: [],        // Array of { x, y, dist, accuracy, color }
+            coveredBins: new Set(),// Tracks which segments of target path have been visited
+            totalBins: 72,         // High granularity for strict coverage verification
+            startTime: 0,
+            elapsedTime: 0,
+            pointerPos: null,
+            pulsePhase: 0,
+
+            // Visual Particles
+            particles: [],
+
+            // Campaign Run Tracking & Persistent Personal Bests
+            runResults: [],        // Stores { id, name, score, accuracy, time, stars } for each of the 8 shapes
+            highScores: {}
+        };
+
+        // Load saved high scores from localStorage safely
+        try {
+            const saved = localStorage.getItem('traceZenHighScores');
+            if (saved) state.highScores = JSON.parse(saved);
+        } catch (e) {
+            state.highScores = {};
+        }
+
+        // DOM References
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const liveTimerEl = document.getElementById('liveTimer');
+        const liveAccuracyEl = document.getElementById('liveAccuracy');
+        const scoreBoxLabelEl = document.getElementById('scoreBoxLabel');
+        const scoreBoxValueEl = document.getElementById('scoreBoxValue');
+        const targetShapeNameEl = document.getElementById('targetShapeName');
+        const roundLabelEl = document.getElementById('roundLabel');
+        const instructionBannerEl = document.getElementById('instructionBanner');
+        const toastEl = document.getElementById('toastMessage');
+        const resultModalEl = document.getElementById('resultModal');
+        const finalSummaryModalEl = document.getElementById('finalSummaryModal');
+        const shapeSelectorBarEl = document.getElementById('shapeSelectorBar');
+        const modeRunBtnEl = document.getElementById('modeRunBtn');
+        const modePracticeBtnEl = document.getElementById('modePracticeBtn');
+        const runProgressBadgeEl = document.getElementById('runProgressBadge');
+
+        // ==========================================
+        // 4. RESPONSIVE CANVAS & SHAPE PROJECTION
+        // ==========================================
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            state.centerX = rect.width / 2;
+            state.centerY = rect.height / 2 + 8; // Slight offset below top instruction pill
+            // Scale shape comfortably for both portrait phones and landscape tablets
+            const minDim = Math.min(rect.width, rect.height);
+            state.shapeRadius = Math.max(95, Math.min(minDim * 0.37, 250));
+
+            buildTargetShape();
+        }
+
+        function buildTargetShape() {
+            const shapeDef = SHAPES[state.currentShapeIndex];
+            const normPts = shapeDef.generate(240);
+
+            state.targetPoints = normPts.map(pt => ({
+                x: state.centerX + pt.x * state.shapeRadius,
+                y: state.centerY + pt.y * state.shapeRadius
+            }));
+
+            // Compute total pixel perimeter
+            let len = 0;
+            for (let i = 1; i < state.targetPoints.length; i++) {
+                len += Math.hypot(
+                    state.targetPoints[i].x - state.targetPoints[i - 1].x,
+                    state.targetPoints[i].y - state.targetPoints[i - 1].y
+                );
+            }
+            state.pathTotalLength = len;
+
+            // Update UI labels & HUD telemetry
+            targetShapeNameEl.textContent = shapeDef.name;
+            updateModeAndHudUI();
+            updateShapeSelectorUI();
+        }
+
+        function updateModeAndHudUI() {
+            const shapeDef = SHAPES[state.currentShapeIndex];
+            if (state.gameMode === 'run') {
+                roundLabelEl.textContent = `Shape ${state.currentShapeIndex + 1} of ${SHAPES.length}`;
+                scoreBoxLabelEl.textContent = 'Run Score';
+                const runningTotal = state.runResults.reduce((acc, r) => acc + (r ? r.score : 0), 0);
+                scoreBoxValueEl.textContent = runningTotal.toLocaleString();
+                scoreBoxValueEl.className = 'font-mono-num text-sm sm:text-base font-bold text-amber-400';
+
+                modeRunBtnEl.className = 'px-2.5 py-1 rounded-md text-xs font-extrabold transition-colors bg-cyan-500 text-slate-950';
+                modePracticeBtnEl.className = 'px-2.5 py-1 rounded-md text-xs font-bold transition-colors text-slate-400 hover:text-white';
+                runProgressBadgeEl.classList.remove('hidden');
+            } else {
+                roundLabelEl.textContent = 'Practice Mode';
+                scoreBoxLabelEl.textContent = 'Shape Best';
+                const bestForShape = state.highScores[shapeDef.id] || 0;
+                scoreBoxValueEl.textContent = bestForShape.toLocaleString();
+                scoreBoxValueEl.className = 'font-mono-num text-sm sm:text-base font-bold text-cyan-300';
+
+                modePracticeBtnEl.className = 'px-2.5 py-1 rounded-md text-xs font-extrabold transition-colors bg-emerald-400 text-slate-950';
+                modeRunBtnEl.className = 'px-2.5 py-1 rounded-md text-xs font-bold transition-colors text-slate-400 hover:text-white';
+                runProgressBadgeEl.classList.add('hidden');
+            }
+        }
+
+        function resetTraceState() {
+            state.isDrawing = false;
+            state.isCompleted = false;
+            state.userPoints = [];
+            state.coveredBins.clear();
+            state.elapsedTime = 0;
+            state.startTime = 0;
+            liveTimerEl.textContent = '0.00s';
+            liveAccuracyEl.textContent = '--%';
+            liveAccuracyEl.className = 'font-mono-num text-base sm:text-lg font-bold text-emerald-400';
+            instructionBannerEl.style.opacity = '1';
+            resultModalEl.classList.add('hidden');
+            finalSummaryModalEl.classList.add('hidden');
+        }
+
+        // ==========================================
+        // 5. STRICTER GEOMETRY & REALISTIC ACCURACY MATH
+        // ==========================================
+        // Evaluates closest distance to the target shape and returns strict point accuracy
+        function evaluatePointAgainstShape(pt) {
+            let minDist = Infinity;
+            let closestIdx = 0;
+            const pts = state.targetPoints;
+
+            for (let i = 0; i < pts.length - 1; i++) {
+                const d = distToSegment(pt, pts[i], pts[i + 1]);
+                if (d < minDist) {
+                    minDist = d;
+                    closestIdx = i;
+                }
+            }
+
+            // Strict tolerance calibrated for precision tracing:
+            // 0..2.5px deadzone = 100%
+            // ~12px deviation  ≈ 60%
+            // ~25px deviation  ≈ 20%
+            // >= 34px deviation = 0%
+            const deadzone = 2.5;
+            const zeroThreshold = Math.max(32, Math.min(38, state.shapeRadius * 0.21));
+            const effectiveDist = Math.max(0, minDist - deadzone);
+            const span = Math.max(24, zeroThreshold - deadzone);
+            const ratio = Math.min(1, effectiveDist / span);
+
+            // Steep polynomial falloff penalizes wobbling and corner-cutting
+            const pointAccuracy = Math.pow(1 - ratio, 1.85);
+
+            return {
+                dist: minDist,
+                closestIdx,
+                accuracy: pointAccuracy
+            };
+        }
+
+        // Maps strict accuracy (0..1) to vibrant trail colors
+        function getTrailColor(accuracy) {
+            if (accuracy >= 0.86) return '#10b981'; // Tight on line: Emerald Green
+            if (accuracy >= 0.68) return '#38bdf8'; // Clean: Sky Cyan
+            if (accuracy >= 0.42) return '#f59e0b'; // Slightly off: Warm Amber
+            return '#f43f5e';                       // Off-path: Warning Coral Red
+        }
+
+        // Computes holistic live accuracy factoring point precision, path coverage, and excess scribbling
+        function computeLiveAccuracy() {
+            const count = state.userPoints.length;
+            if (count === 0) return 100;
+
+            let sum = 0;
+            let offPathCount = 0;
+            let userStrokeLength = 0;
+
+            for (let i = 0; i < count; i++) {
+                const pt = state.userPoints[i];
+                sum += pt.accuracy;
+                if (pt.accuracy < 0.35) offPathCount++;
+                if (i > 0) {
+                    userStrokeLength += Math.hypot(
+                        pt.x - state.userPoints[i - 1].x,
+                        pt.y - state.userPoints[i - 1].y
+                    );
+                }
+            }
+
+            const meanPointAccuracy = sum / count;
+
+            // Penalize stray wandering strokes far from the target path
+            const offPathRatio = offPathCount / count;
+            const strayPenalty = Math.max(0.45, 1 - offPathRatio * 0.75);
+
+            // Penalize extra scribbling/looping significantly longer than the shape's perimeter
+            let overdrawPenalty = 1;
+            if (state.pathTotalLength > 0 && userStrokeLength > state.pathTotalLength * 1.18) {
+                const excessRatio = (userStrokeLength - state.pathTotalLength * 1.18) / state.pathTotalLength;
+                overdrawPenalty = Math.max(0.5, 1 - excessRatio * 0.65);
+            }
+
+            return Math.max(0, Math.min(100, Math.round(meanPointAccuracy * strayPenalty * overdrawPenalty * 100)));
+        }
+
+        // Euclidean distance from point p to line segment vw
+        function distToSegment(p, v, w) {
+            const l2 = Math.pow(v.x - w.x, 2) + Math.pow(v.y - w.y, 2);
+            if (l2 === 0) return Math.hypot(p.x - v.x, p.y - v.y);
+            let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+            t = Math.max(0, Math.min(1, t));
+            return Math.hypot(
+                p.x - (v.x + t * (w.x - v.x)),
+                p.y - (v.y + t * (w.y - v.y))
+            );
+        }
+
+        // ==========================================
+        // 6. INPUT HANDLING (TOUCH & MOUSE)
+        // ==========================================
+        function getCanvasCoords(e) {
+            const rect = canvas.getBoundingClientRect();
+            let clientX, clientY;
+            if (e.touches && e.touches.length > 0) {
+                clientX = e.touches[0].clientX;
+                clientY = e.touches[0].clientY;
+            } else if (e.changedTouches && e.changedTouches.length > 0) {
+                clientX = e.changedTouches[0].clientX;
+                clientY = e.changedTouches[0].clientY;
+            } else {
+                clientX = e.clientX;
+                clientY = e.clientY;
+            }
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function handlePointerDown(e) {
+            if (e.cancelable) e.preventDefault();
+            if (state.isCompleted) return;
+
+            audio.init();
+            const pos = getCanvasCoords(e);
+            state.pointerPos = pos;
+
+            const startPt = state.targetPoints[0];
+            const distFromStart = Math.hypot(pos.x - startPt.x, pos.y - startPt.y);
+            const startSnapRadius = Math.max(46, state.shapeRadius * 0.26);
+
+            // Allow starting either near the START dot or anywhere reasonably close to the path
+            const evalResult = evaluatePointAgainstShape(pos);
+            if (distFromStart > startSnapRadius && evalResult.dist > startSnapRadius) {
+                showToast('Tap near the glowing green START dot to begin!');
+                return;
+            }
+
+            // Start fresh trace
+            resetTraceState();
+            state.isDrawing = true;
+            state.startTime = performance.now();
+            instructionBannerEl.style.opacity = '0.25';
+            audio.playStart();
+
+            recordTracePoint(pos);
+        }
+
+        function handlePointerMove(e) {
+            if (e.cancelable) e.preventDefault();
+            const pos = getCanvasCoords(e);
+            state.pointerPos = pos;
+
+            if (!state.isDrawing || state.isCompleted) return;
+
+            // Throttle ultra-dense points for smooth performance
+            const lastPt = state.userPoints[state.userPoints.length - 1];
+            if (lastPt && Math.hypot(pos.x - lastPt.x, pos.y - lastPt.y) < 3) {
+                return;
+            }
+
+            recordTracePoint(pos);
+            checkAutoCompletion(pos);
+        }
+
+        function handlePointerUp(e) {
+            if (e.cancelable) e.preventDefault();
+            if (!state.isDrawing || state.isCompleted) return;
+
+            state.isDrawing = false;
+            const coverageRatio = state.coveredBins.size / state.totalBins;
+
+            // Require at least 82% path coverage before accepting trace completion
+            if (coverageRatio >= 0.82 && state.userPoints.length >= 18) {
+                finishTrace();
+            } else {
+                audio.playPop();
+                showToast(`Only ${Math.round(coverageRatio * 100)}% traced — trace the full shape!`);
+                setTimeout(() => {
+                    if (!state.isDrawing && !state.isCompleted) {
+                        resetTraceState();
+                    }
+                }, 650);
+            }
+        }
+
+        function recordTracePoint(pos) {
+            const evalRes = evaluatePointAgainstShape(pos);
+            const color = getTrailColor(evalRes.accuracy);
+
+            // Only count segment as covered if the user's stroke is reasonably close to the line
+            if (evalRes.accuracy >= 0.25) {
+                const bin = Math.min(
+                    state.totalBins - 1,
+                    Math.floor((evalRes.closestIdx / (state.targetPoints.length - 1)) * state.totalBins)
+                );
+                state.coveredBins.add(bin);
+            }
+
+            state.userPoints.push({
+                x: pos.x,
+                y: pos.y,
+                accuracy: evalRes.accuracy,
+                color
+            });
+
+            // Spawn subtle spark particles along finger trail
+            if (Math.random() < 0.45) {
+                spawnParticles(pos.x, pos.y, color, 1);
+            }
+
+            // Update live accuracy HUD
+            const liveAcc = computeLiveAccuracy();
+            liveAccuracyEl.textContent = `${liveAcc}%`;
+            if (liveAcc >= 85) {
+                liveAccuracyEl.className = 'font-mono-num text-base sm:text-lg font-bold text-emerald-400';
+            } else if (liveAcc >= 65) {
+                liveAccuracyEl.className = 'font-mono-num text-base sm:text-lg font-bold text-amber-400';
+            } else {
+                liveAccuracyEl.className = 'font-mono-num text-base sm:text-lg font-bold text-rose-400';
+            }
+        }
+
+        function checkAutoCompletion(pos) {
+            const shapeDef = SHAPES[state.currentShapeIndex];
+            const coverageRatio = state.coveredBins.size / state.totalBins;
+
+            // Need 88% coverage before auto-completing at the end point
+            if (coverageRatio < 0.88 || state.userPoints.length < 25) return;
+
+            const endPt = shapeDef.closed
+                ? state.targetPoints[0]
+                : state.targetPoints[state.targetPoints.length - 1];
+
+            const distToEnd = Math.hypot(pos.x - endPt.x, pos.y - endPt.y);
+            const snapFinishRadius = Math.max(24, state.shapeRadius * 0.14);
+
+            if (distToEnd <= snapFinishRadius) {
+                finishTrace();
+            }
+        }
+
+        // ==========================================
+        // 7. SCORING, ROUND MODAL & FINAL RUN SUMMARY
+        // ==========================================
+        function finishTrace() {
+            state.isDrawing = false;
+            state.isCompleted = true;
+            state.elapsedTime = Math.max(0.15, (performance.now() - state.startTime) / 1000);
+            liveTimerEl.textContent = `${state.elapsedTime.toFixed(2)}s`;
+
+            const shapeDef = SHAPES[state.currentShapeIndex];
+
+            // 1. Strict Accuracy Score (0 to 700 pts) factoring both point precision and segment completeness
+            const rawAccuracyPct = computeLiveAccuracy();
+            const completeness = Math.min(1, state.coveredBins.size / (state.totalBins * 0.95));
+            const effectiveAccuracy = Math.max(0, Math.min(100, Math.round(rawAccuracyPct * Math.pow(completeness, 1.35))));
+            const accuracyPoints = Math.round((effectiveAccuracy / 100) * 700);
+
+            // 2. Speed Bonus (0 to 300 pts) weighted squarely by accuracy so sloppy rushes aren't rewarded
+            const timeRatio = shapeDef.parTime / state.elapsedTime;
+            const speedFactor = Math.max(0, Math.min(1, (timeRatio - 0.35) / 0.65));
+            const accuracyWeight = Math.pow(effectiveAccuracy / 100, 1.5);
+            const speedBonus = Math.round(speedFactor * 300 * accuracyWeight);
+
+            const totalScore = Math.min(1000, accuracyPoints + speedBonus);
+
+            // Star Rating (aligned with stricter accuracy)
+            let stars = 1;
+            if (totalScore >= 800 && effectiveAccuracy >= 84) stars = 3;
+            else if (totalScore >= 540 && effectiveAccuracy >= 66) stars = 2;
+
+            // Check & Save Personal Best for this shape
+            const prevBest = state.highScores[shapeDef.id] || 0;
+            const isNewRecord = totalScore > prevBest;
+            if (isNewRecord) {
+                state.highScores[shapeDef.id] = totalScore;
+                try {
+                    localStorage.setItem('traceZenHighScores', JSON.stringify(state.highScores));
+                } catch (e) {}
+            }
+
+            // Record into Campaign Run if in 'run' mode
+            if (state.gameMode === 'run') {
+                state.runResults[state.currentShapeIndex] = {
+                    id: shapeDef.id,
+                    name: shapeDef.name,
+                    score: totalScore,
+                    accuracy: effectiveAccuracy,
+                    time: state.elapsedTime,
+                    stars
+                };
+            }
+
+            updateModeAndHudUI();
+            updateShapeSelectorUI();
+
+            // Celebration Effects
+            audio.playComplete(stars, isNewRecord);
+            triggerCompletionBurst();
+
+            // Populate Round Results Modal
+            const isLastRunShape = state.gameMode === 'run' && state.currentShapeIndex === SHAPES.length - 1;
+            document.getElementById('resultTitle').textContent =
+                stars === 3 ? 'Razor Sharp!' : stars === 2 ? 'Clean Trace!' : 'Shape Traced';
+            document.getElementById('resultSubtitle').textContent = state.gameMode === 'run'
+                ? `${shapeDef.name} (${state.currentShapeIndex + 1}/${SHAPES.length}) • ${Math.round(completeness * 100)}% Covered`
+                : `${shapeDef.name} • ${Math.round(completeness * 100)}% Covered`;
+
+            document.getElementById('statAccuracy').textContent = `${effectiveAccuracy}%`;
+            document.getElementById('statTime').textContent = `${state.elapsedTime.toFixed(2)}s`;
+            document.getElementById('statSpeedBonus').textContent = `+${speedBonus}`;
+            document.getElementById('statTotalScore').textContent = totalScore.toLocaleString();
+
+            const nextBtnTextEl = document.getElementById('nextBtnText');
+            if (state.gameMode === 'run') {
+                nextBtnTextEl.textContent = isLastRunShape ? 'Finish Run' : 'Next Shape';
+            } else {
+                nextBtnTextEl.textContent = 'Next Shape';
+            }
+
+            const recordBadge = document.getElementById('newRecordBadge');
+            if (isNewRecord && prevBest > 0) {
+                recordBadge.classList.remove('hidden');
+            } else {
+                recordBadge.classList.add('hidden');
+            }
+
+            renderModalStars(stars);
+
+            setTimeout(() => {
+                resultModalEl.classList.remove('hidden');
+            }, 320);
+        }
+
+        function showFinalRunSummary() {
+            resultModalEl.classList.add('hidden');
+
+            // Aggregate stats across all 8 shapes
+            let grandTotalScore = 0;
+            let sumAccuracy = 0;
+            let grandTotalTime = 0;
+
+            const breakdownListEl = document.getElementById('finalBreakdownList');
+            breakdownListEl.innerHTML = '';
+
+            SHAPES.forEach((shape, idx) => {
+                const res = state.runResults[idx] || {
+                    name: shape.name,
+                    score: 0,
+                    accuracy: 0,
+                    time: 0,
+                    stars: 0
+                };
+
+                grandTotalScore += res.score;
+                sumAccuracy += res.accuracy;
+                grandTotalTime += res.time;
+
+                const row = document.createElement('div');
+                row.className = 'grid grid-cols-12 items-center bg-slate-950/70 border border-slate-800/80 rounded-xl px-2.5 py-2 text-xs sm:text-sm';
+
+                const accColor = res.accuracy >= 84 ? 'text-emerald-400' : res.accuracy >= 65 ? 'text-amber-400' : 'text-rose-400';
+
+                row.innerHTML = `
+                    <div class="col-span-5 flex items-center gap-2 font-bold text-slate-100 truncate">
+                        <span class="w-5 h-5 rounded-md bg-slate-800 text-slate-400 text-[11px] flex items-center justify-center shrink-0">${idx + 1}</span>
+                        <span class="truncate">${res.name}</span>
+                    </div>
+                    <div class="col-span-3 text-right font-mono-num font-bold ${accColor}">${res.accuracy}%</div>
+                    <div class="col-span-2 text-right font-mono-num text-slate-400 text-xs">${res.time.toFixed(1)}s</div>
+                    <div class="col-span-2 text-right font-mono-num font-extrabold text-cyan-300">${res.score}</div>
+                `;
+                breakdownListEl.appendChild(row);
+            });
+
+            const avgAccuracy = Math.round(sumAccuracy / SHAPES.length);
+
+            // Compute Overall Run Letter Grade (out of 8,000)
+            let grade = 'C';
+            if (grandTotalScore >= 7000 && avgAccuracy >= 88) grade = 'S+';
+            else if (grandTotalScore >= 6200 && avgAccuracy >= 80) grade = 'S';
+            else if (grandTotalScore >= 5200) grade = 'A';
+            else if (grandTotalScore >= 4000) grade = 'B';
+
+            document.getElementById('finalTotalScore').textContent = grandTotalScore.toLocaleString();
+            document.getElementById('finalAvgAccuracy').textContent = `${avgAccuracy}%`;
+            document.getElementById('finalTotalTime').textContent = `${grandTotalTime.toFixed(2)}s`;
+            document.getElementById('finalGradeBadge').textContent = grade;
+
+            audio.playComplete(3, true);
+            finalSummaryModalEl.classList.remove('hidden');
+        }
+
+        function renderModalStars(count) {
+            const container = document.getElementById('starContainer');
+            container.innerHTML = '';
+            for (let i = 1; i <= 3; i++) {
+                const earned = i <= count;
+                const starSvg = document.createElement('div');
+                starSvg.className = earned
+                    ? 'text-amber-400 drop-shadow-[0_0_12px_rgba(251,191,36,0.65)] scale-110 transition-transform'
+                    : 'text-slate-700';
+                starSvg.innerHTML = `
+                    <svg class="w-11 h-11 sm:w-12 sm:h-12" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.007 5.404.433c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.433 2.082-5.006z" />
+                    </svg>
+                `;
+                container.appendChild(starSvg);
+            }
+        }
+
+        // ==========================================
+        // 8. PARTICLE EFFECTS & CANVAS RENDER LOOP
+        // ==========================================
+        function spawnParticles(x, y, color, count = 8) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 1 + Math.random() * 4.5;
+                state.particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    radius: 2 + Math.random() * 3.5,
+                    color,
+                    alpha: 1,
+                    decay: 0.02 + Math.random() * 0.025
+                });
+            }
+        }
+
+        function triggerCompletionBurst() {
+            const palette = ['#38bdf8', '#10b981', '#fbbf24', '#a855f7'];
+            // Burst along points of the completed shape
+            const step = Math.max(1, Math.floor(state.targetPoints.length / 22));
+            for (let i = 0; i < state.targetPoints.length; i += step) {
+                const pt = state.targetPoints[i];
+                const col = palette[i % palette.length];
+                spawnParticles(pt.x, pt.y, col, 4);
+            }
+        }
+
+        function updateAndDrawParticles() {
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const p = state.particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vx *= 0.96;
+                p.vy *= 0.96;
+                p.alpha -= p.decay;
+
+                if (p.alpha <= 0) {
+                    state.particles.splice(i, 1);
+                    continue;
+                }
+
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function drawTargetGuide() {
+            const pts = state.targetPoints;
+            if (pts.length < 2) return;
+
+            const shapeDef = SHAPES[state.currentShapeIndex];
+
+            // 1. Subtle outer tolerance corridor (shows target lane)
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.09)';
+            ctx.lineWidth = Math.max(34, state.shapeRadius * 0.24);
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < pts.length; i++) {
+                ctx.lineTo(pts[i].x, pts[i].y);
+            }
+            ctx.stroke();
+
+            // 2. Crisp dashed guide centerline
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([12, 12]);
+            ctx.lineDashOffset = -state.pulsePhase * 18;
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < pts.length; i++) {
+                ctx.lineTo(pts[i].x, pts[i].y);
+            }
+            ctx.stroke();
+            ctx.restore();
+
+            // 3. Directional Arrow near 12% of path
+            const arrowIdx = Math.min(pts.length - 2, Math.floor(pts.length * 0.12));
+            const pA = pts[arrowIdx];
+            const pB = pts[arrowIdx + 1];
+            const angle = Math.atan2(pB.y - pA.y, pB.x - pA.x);
+
+            ctx.save();
+            ctx.translate(pA.x, pA.y);
+            ctx.rotate(angle);
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.moveTo(10, 0);
+            ctx.lineTo(-7, -7);
+            ctx.lineTo(-4, 0);
+            ctx.lineTo(-7, 7);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // 4. End marker for open shapes (e.g. Spiral)
+            if (!shapeDef.closed) {
+                const endPt = pts[pts.length - 1];
+                ctx.save();
+                ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
+                ctx.beginPath();
+                ctx.arc(endPt.x, endPt.y, 18, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#f43f5e';
+                ctx.beginPath();
+                ctx.arc(endPt.x, endPt.y, 7, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.font = '700 11px Outfit, sans-serif';
+                ctx.fillStyle = '#fda4af';
+                ctx.textAlign = 'center';
+                ctx.fillText('END', endPt.x, endPt.y + 26);
+                ctx.restore();
+            }
+
+            // 5. Glowing START indicator dot
+            const startPt = pts[0];
+            const pulseRadius = 18 + Math.sin(state.pulsePhase * 3.5) * 4;
+
+            ctx.save();
+            // Outer pulsing halo
+            const grad = ctx.createRadialGradient(startPt.x, startPt.y, 4, startPt.x, startPt.y, pulseRadius * 1.4);
+            grad.addColorStop(0, 'rgba(16, 185, 129, 0.65)');
+            grad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(startPt.x, startPt.y, pulseRadius * 1.4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Solid core dot
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath();
+            ctx.arc(startPt.x, startPt.y, 10, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#ecfdf5';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            // "START" Badge Label
+            if (!state.isDrawing && state.userPoints.length === 0) {
+                ctx.font = '800 11px Outfit, sans-serif';
+                ctx.fillStyle = '#6ee7b7';
+                ctx.textAlign = 'center';
+                ctx.fillText('START', startPt.x, startPt.y - 20);
+            }
+            ctx.restore();
+        }
+
+        function drawUserTrail() {
+            const pts = state.userPoints;
+            if (pts.length < 2) return;
+
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            // Draw smooth segmented glowing ribbon
+            for (let i = 1; i < pts.length; i++) {
+                const prev = pts[i - 1];
+                const curr = pts[i];
+
+                // Outer soft glow
+                ctx.strokeStyle = curr.color;
+                ctx.globalAlpha = 0.28;
+                ctx.lineWidth = 18;
+                ctx.beginPath();
+                ctx.moveTo(prev.x, prev.y);
+                ctx.lineTo(curr.x, curr.y);
+                ctx.stroke();
+
+                // Crisp bright core line
+                ctx.globalAlpha = 0.98;
+                ctx.lineWidth = 7;
+                ctx.beginPath();
+                ctx.moveTo(prev.x, prev.y);
+                ctx.lineTo(curr.x, curr.y);
+                ctx.stroke();
+            }
+
+            // Active stylus/finger tip cursor ring
+            const tip = pts[pts.length - 1];
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(tip.x, tip.y, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function gameLoop(timestamp) {
+            state.pulsePhase = timestamp * 0.001;
+
+            // Update live timer while actively drawing
+            if (state.isDrawing && !state.isCompleted) {
+                state.elapsedTime = (performance.now() - state.startTime) / 1000;
+                liveTimerEl.textContent = `${state.elapsedTime.toFixed(2)}s`;
+            }
+
+            // Clear canvas
+            const rect = canvas.getBoundingClientRect();
+            ctx.clearRect(0, 0, rect.width, rect.height);
+
+            // Render layers
+            drawTargetGuide();
+            drawUserTrail();
+            updateAndDrawParticles();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ==========================================
+        // 9. UI CONTROLS & SHAPE NAVIGATION
+        // ==========================================
+        // 9. UI CONTROLS, MODE SWITCHING & NAVIGATION
+        // ==========================================
+        let toastTimeout = null;
+        function showToast(msg) {
+            toastEl.textContent = msg;
+            toastEl.style.opacity = '1';
+            toastEl.style.transform = 'translate(-50%, 0)';
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastEl.style.opacity = '0';
+                toastEl.style.transform = 'translate(-50%, 8px)';
+            }, 2200);
+        }
+
+        function renderShapeSelectorButtons() {
+            shapeSelectorBarEl.innerHTML = '';
+            SHAPES.forEach((shape, idx) => {
+                const btn = document.createElement('button');
+                btn.dataset.index = idx;
+                btn.className = 'btn-zen shrink-0 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition-colors';
+                btn.addEventListener('click', () => {
+                    if (state.gameMode === 'run') {
+                        // Automatically switch to Practice Mode when picking an arbitrary shape
+                        setGameMode('practice', idx);
+                        showToast(`Switched to Practice Mode: ${shape.name}`);
+                    } else {
+                        selectShape(idx);
+                    }
+                });
+                shapeSelectorBarEl.appendChild(btn);
+            });
+            updateShapeSelectorUI();
+        }
+
+        function updateShapeSelectorUI() {
+            const buttons = shapeSelectorBarEl.querySelectorAll('button');
+            buttons.forEach((btn, idx) => {
+                const shape = SHAPES[idx];
+                const isCompletedInRun = state.gameMode === 'run' && Boolean(state.runResults[idx]);
+                const label = state.gameMode === 'run'
+                    ? `${idx + 1}. ${shape.name}${isCompletedInRun ? ' ✓' : ''}`
+                    : shape.name;
+
+                btn.textContent = label;
+
+                if (idx === state.currentShapeIndex) {
+                    const activeAccent = state.gameMode === 'run'
+                        ? 'bg-cyan-500 text-slate-950 border-cyan-300 shadow-md shadow-cyan-500/20'
+                        : 'bg-emerald-400 text-slate-950 border-emerald-200 shadow-md shadow-emerald-500/20';
+                    btn.className = `btn-zen shrink-0 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold border ${activeAccent}`;
+                    btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                } else if (isCompletedInRun) {
+                    btn.className = 'btn-zen shrink-0 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900/90 text-emerald-300 border border-emerald-500/40';
+                } else {
+                    btn.className = 'btn-zen shrink-0 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900/90 hover:bg-slate-800 text-slate-300 border border-slate-800';
+                }
+            });
+        }
+
+        function setGameMode(mode, targetShapeIdx = 0) {
+            state.gameMode = mode;
+            if (mode === 'run') {
+                state.runResults = [];
+                selectShape(0);
+            } else {
+                selectShape(targetShapeIdx);
+            }
+        }
+
+        function selectShape(index) {
+            state.currentShapeIndex = (index + SHAPES.length) % SHAPES.length;
+            resetTraceState();
+            buildTargetShape();
+        }
+
+        function handleNextAction() {
+            if (state.gameMode === 'run') {
+                if (state.currentShapeIndex >= SHAPES.length - 1) {
+                    showFinalRunSummary();
+                } else {
+                    selectShape(state.currentShapeIndex + 1);
+                }
+            } else {
+                // In Practice Mode, "Next Shape" moves to the next shape for convenience while keeping Practice Mode active
+                selectShape(state.currentShapeIndex + 1);
+            }
+        }
+
+        // Bind Event Listeners
+        canvas.addEventListener('touchstart', handlePointerDown, { passive: false });
+        canvas.addEventListener('touchmove', handlePointerMove, { passive: false });
+        canvas.addEventListener('touchend', handlePointerUp, { passive: false });
+        canvas.addEventListener('touchcancel', handlePointerUp, { passive: false });
+
+        canvas.addEventListener('mousedown', handlePointerDown);
+        window.addEventListener('mousemove', handlePointerMove);
+        window.addEventListener('mouseup', handlePointerUp);
+
+        modeRunBtnEl.addEventListener('click', () => {
+            if (state.gameMode !== 'run' || state.runResults.length > 0) {
+                setGameMode('run', 0);
+                showToast('Started Full 8-Shape Run!');
+            }
+        });
+
+        modePracticeBtnEl.addEventListener('click', () => {
+            if (state.gameMode !== 'practice') {
+                setGameMode('practice', state.currentShapeIndex);
+                showToast('Practice Mode: Tap any shape below');
+            }
+        });
+
+        document.getElementById('retryBtn').addEventListener('click', () => {
+            resetTraceState();
+        });
+
+        document.getElementById('nextBtn').addEventListener('click', () => {
+            handleNextAction();
+        });
+
+        document.getElementById('playFullRunAgainBtn').addEventListener('click', () => {
+            setGameMode('run', 0);
+        });
+
+        document.getElementById('switchToPracticeFromFinalBtn').addEventListener('click', () => {
+            setGameMode('practice', 0);
+        });
+
+        document.getElementById('clearCanvasBtn').addEventListener('click', () => {
+            audio.playPop();
+            resetTraceState();
+        });
+
+        document.getElementById('muteBtn').addEventListener('click', () => {
+            const isMuted = audio.toggleMute();
+            document.getElementById('soundOnIcon').classList.toggle('hidden', isMuted);
+            document.getElementById('soundOffIcon').classList.toggle('hidden', !isMuted);
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Initialize Game on Window Load
+        window.onload = function () {
+            renderShapeSelectorButtons();
+            resizeCanvas();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
