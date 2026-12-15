@@ -1,0 +1,1528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Snowball Towers — First-Person POV</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      background: #0f172a;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Crosshair centered in first-person POV */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 26px;
+      height: 26px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 20;
+      transition: transform 0.1s ease, opacity 0.2s ease;
+    }
+
+    #crosshair::before,
+    #crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 0 6px rgba(15, 23, 42, 0.85);
+      border-radius: 9999px;
+    }
+
+    #crosshair::before {
+      top: 50%;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      transform: translateY(-50%);
+    }
+
+    #crosshair::after {
+      left: 50%;
+      top: 0;
+      height: 100%;
+      width: 2px;
+      transform: translateX(-50%);
+    }
+
+    #crosshair-dot {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 5px;
+      height: 5px;
+      background: #38bdf8;
+      border: 1px solid #ffffff;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 21;
+    }
+
+    /* Tactile glossy game buttons */
+    .game-btn {
+      background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 4px 0 #0369a1, 0 8px 16px rgba(0, 0, 0, 0.35);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+    }
+
+    .game-btn:hover {
+      filter: brightness(1.07);
+    }
+
+    .game-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #0369a1, 0 3px 8px rgba(0, 0, 0, 0.3);
+    }
+
+    .game-btn-secondary {
+      background: linear-gradient(180deg, #475569 0%, #1e293b 100%);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 4px 0 #0f172a, 0 8px 16px rgba(0, 0, 0, 0.35);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+    }
+
+    .game-btn-secondary:hover {
+      filter: brightness(1.1);
+    }
+
+    .game-btn-secondary:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #0f172a, 0 3px 8px rgba(0, 0, 0, 0.3);
+    }
+
+    .hud-panel {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+    }
+  </style>
+</head>
+<body>
+  <!-- Main Three.js Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- First-person aiming reticle -->
+  <div id="crosshair"></div>
+  <div id="crosshair-dot"></div>
+
+  <!-- Top HUD: Level info, Snowballs remaining, and Tower Knockdown progress -->
+  <header class="fixed top-3 left-1/2 -translate-x-1/2 z-30 w-[95%] max-w-4xl flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-2.5 rounded-2xl hud-panel text-white">
+    <div class="flex items-center gap-2 sm:gap-3">
+      <span id="level-badge" class="px-2.5 py-1 rounded-xl bg-sky-500/25 border border-sky-400/50 text-sky-200 text-xs sm:text-sm font-bold">
+        Level 1 / 10
+      </span>
+      <span id="cycle-badge" class="px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">
+        Loop 1
+      </span>
+      <span id="level-title" class="text-xs sm:text-base font-bold tracking-tight text-slate-100 hidden md:inline">
+        Twin Pillars
+      </span>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-4 text-xs sm:text-sm font-semibold">
+      <div class="flex items-center gap-1.5 bg-slate-800/80 px-2.5 py-1 rounded-xl border border-white/10">
+        <span>❤️</span>
+        <span class="text-slate-300 hidden sm:inline">Lives:</span>
+        <span id="lives-count" class="text-rose-300 font-extrabold text-sm sm:text-base">3</span>
+      </div>
+
+      <div class="flex items-center gap-1.5 bg-slate-800/80 px-2.5 py-1 rounded-xl border border-white/10">
+        <span>❄️</span>
+        <span class="text-slate-300 hidden sm:inline">Snowballs:</span>
+        <span id="snowballs-count" class="text-sky-300 font-extrabold text-sm sm:text-base">7</span>
+      </div>
+
+      <div class="flex items-center gap-1.5 bg-slate-800/80 px-2.5 py-1 rounded-xl border border-white/10">
+        <span>🧱</span>
+        <span class="text-slate-300 hidden sm:inline">Toppled:</span>
+        <span id="progress-text" class="text-emerald-300 font-extrabold text-sm sm:text-base">0%</span>
+      </div>
+
+      <div class="flex items-center gap-1.5 bg-slate-800/80 px-2.5 py-1 rounded-xl border border-white/10">
+        <span>⭐</span>
+        <span class="text-slate-300 hidden sm:inline">Score:</span>
+        <span id="score-text" class="text-amber-300 font-extrabold text-sm sm:text-base">0</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Floating Status / Feedback Banner -->
+  <div id="status-toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl bg-slate-900/85 border border-sky-400/40 text-sky-100 text-xs sm:text-sm font-semibold shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 text-center max-w-[90%]">
+    Drag to look around • Click or tap Throw to launch a snowball
+  </div>
+
+  <!-- Bottom Control Bar outside canvas edges for clean accessibility -->
+  <footer class="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[95%] max-w-2xl flex flex-wrap items-center justify-center gap-2 sm:gap-3 p-2 rounded-2xl hud-panel">
+    <button id="btn-throw" type="button" class="game-btn px-4 py-2.5 sm:px-5 sm:py-2.5 rounded-xl text-white font-bold text-xs sm:text-sm flex items-center gap-2 cursor-pointer">
+      <span>❄️</span>
+      <span>Throw Snowball</span>
+    </button>
+
+    <button id="btn-retry" type="button" class="game-btn-secondary px-3.5 py-2.5 sm:px-4 sm:py-2.5 rounded-xl text-slate-100 font-semibold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer">
+      <span>↺</span>
+      <span>Retry Level</span>
+    </button>
+
+    <button id="btn-power" type="button" class="game-btn-secondary px-3.5 py-2.5 sm:px-4 sm:py-2.5 rounded-xl text-slate-100 font-semibold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer" title="Toggle throw velocity">
+      <span>⚡</span>
+      <span id="power-label">Power: High</span>
+    </button>
+
+    <button id="btn-help" type="button" class="game-btn-secondary px-3.5 py-2.5 sm:px-4 sm:py-2.5 rounded-xl text-slate-100 font-semibold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer">
+      <span>?</span>
+      <span>How to Play</span>
+    </button>
+  </footer>
+
+  <!-- Level Clear / Out of Snowballs Modal -->
+  <div id="outcome-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md rounded-3xl bg-slate-900 border border-white/15 p-6 text-white shadow-2xl text-center">
+      <div id="outcome-icon" class="text-5xl mb-3">🏆</div>
+      <h2 id="outcome-title" class="text-2xl font-extrabold mb-2">Level Cleared!</h2>
+      <p id="outcome-message" class="text-slate-300 text-sm mb-6 leading-relaxed">
+        Great aim! Every block was knocked down.
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-3">
+        <button id="btn-modal-retry" type="button" class="game-btn-secondary px-5 py-2.5 rounded-xl text-sm font-bold cursor-pointer">
+          Replay Level
+        </button>
+        <button id="btn-modal-next" type="button" class="game-btn px-6 py-2.5 rounded-xl text-sm font-bold cursor-pointer">
+          Next Level →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- How to Play / Controls Modal -->
+  <div id="help-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md rounded-3xl bg-slate-900 border border-white/15 p-6 text-white shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xl font-extrabold">How to Play</h2>
+        <button id="btn-close-help" type="button" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold cursor-pointer">
+          ✕
+        </button>
+      </div>
+      <ul class="space-y-2.5 text-sm text-slate-300 mb-6">
+        <li><strong class="text-white">Look Around:</strong> Click &amp; drag (or swipe) anywhere on the scene, or use <span class="text-sky-300 font-semibold">Arrow Keys / WASD</span> to turn your view.</li>
+        <li><strong class="text-white">Throw Snowballs:</strong> Click the <span class="text-sky-300 font-semibold">Throw Snowball</span> button or press <span class="text-sky-300 font-semibold">Space</span>. Quick taps on desktop can also throw!</li>
+        <li><strong class="text-white">Win Condition:</strong> Knock down at least <span class="text-emerald-300 font-semibold">90%</span> of the upper tower blocks (excluding ground base blocks) before running out of snowballs.</li>
+        <li><strong class="text-white">Throw Power:</strong> Toggle <span class="text-sky-300 font-semibold">Power</span> if you want a steeper lob or a fast direct hit.</li>
+      </ul>
+      <button id="btn-got-it" type="button" class="game-btn w-full py-2.5 rounded-xl text-sm font-bold cursor-pointer">
+        Got It
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Snowball Towers — First-Person POV Game
+     * Uses Three.js for 3D rendering and Cannon.js for rigid-body block & snowball physics.
+     */
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LEVEL DEFINITIONS & CALIBRATED SNOWBALL COUNTS
+      // =========================================================================
+      // Each level introduces a distinct structural tower pattern and an intentionally
+      // balanced snowball count so strategic hits on load-bearing bases can topple it.
+      const LEVELS = [
+        {
+          id: 1,
+          name: 'Twin Pillars',
+          snowballs: 7,
+          goalRatio: 0.9,
+          hint: 'Aim for the lower blocks of each pillar so the tops collapse!',
+          buildBlocks: function () {
+            const blocks = [];
+            // Left pillar (3 stacked blocks)
+            for (let y = 0; y < 3; y++) {
+              blocks.push({
+                x: -2.2,
+                y: 0.65 + y * 1.35,
+                z: -14,
+                w: 1.3,
+                h: 1.3,
+                d: 1.3,
+                mass: 2.2,
+                color: 0x38bdf8
+              });
+            }
+            // Right pillar (3 stacked blocks)
+            for (let y = 0; y < 3; y++) {
+              blocks.push({
+                x: 2.2,
+                y: 0.65 + y * 1.35,
+                z: -14,
+                w: 1.3,
+                h: 1.3,
+                d: 1.3,
+                mass: 2.2,
+                color: 0x38bdf8
+              });
+            }
+            // Bridge lintel resting across both pillars
+            blocks.push({
+              x: 0,
+              y: 4.55,
+              z: -14,
+              w: 6.2,
+              h: 0.85,
+              d: 1.3,
+              mass: 2.5,
+              color: 0xfbbf24
+            });
+            // Crown block on top of bridge
+            blocks.push({
+              x: 0,
+              y: 5.65,
+              z: -14,
+              w: 1.4,
+              h: 1.3,
+              d: 1.3,
+              mass: 1.8,
+              color: 0xf472b6
+            });
+            return blocks;
+          }
+        },
+        {
+          id: 2,
+          name: 'Stepped Pyramid',
+          snowballs: 8,
+          goalRatio: 0.9,
+          hint: 'Knock out the outer base blocks to trigger a chain slide.',
+          buildBlocks: function () {
+            const blocks = [];
+            const rows = [
+              { count: 4, spacing: 1.55, y: 0.65, w: 1.35, h: 1.3, d: 1.3, color: 0x60a5fa },
+              { count: 3, spacing: 1.55, y: 1.95, w: 1.35, h: 1.25, d: 1.3, color: 0x34d399 },
+              { count: 2, spacing: 1.55, y: 3.2, w: 1.35, h: 1.2, d: 1.3, color: 0xfbbf24 },
+              { count: 1, spacing: 0,    y: 4.35, w: 1.4,  h: 1.15, d: 1.3, color: 0xf87171 }
+            ];
+            rows.forEach((row) => {
+              const startX = -((row.count - 1) * row.spacing) / 2;
+              for (let i = 0; i < row.count; i++) {
+                blocks.push({
+                  x: startX + i * row.spacing,
+                  y: row.y,
+                  z: -15,
+                  w: row.w,
+                  h: row.h,
+                  d: row.d,
+                  mass: 2.0,
+                  color: row.color
+                });
+              }
+            });
+            return blocks;
+          }
+        },
+        {
+          id: 3,
+          name: 'Skyscraper & Annex',
+          snowballs: 9,
+          goalRatio: 0.9,
+          hint: 'Two towers at different depths—hit the tall slender column hard!',
+          buildBlocks: function () {
+            const blocks = [];
+            // Tall slender tower on the left
+            for (let y = 0; y < 5; y++) {
+              blocks.push({
+                x: -2.8,
+                y: 0.6 + y * 1.2,
+                z: -14.5,
+                w: 1.2,
+                h: 1.2,
+                d: 1.2,
+                mass: 1.9,
+                color: 0xa78bfa
+              });
+            }
+            // Wide bunker base on the right
+            for (let col = 0; col < 2; col++) {
+              for (let row = 0; row < 2; row++) {
+                blocks.push({
+                  x: 1.6 + col * 1.55,
+                  y: 0.65 + row * 1.3,
+                  z: -13.5,
+                  w: 1.35,
+                  h: 1.3,
+                  d: 1.35,
+                  mass: 2.3,
+                  color: 0x38bdf8
+                });
+              }
+            }
+            // Top cap on right bunker
+            blocks.push({
+              x: 2.375,
+              y: 3.15,
+              z: -13.5,
+              w: 2.7,
+              h: 0.85,
+              d: 1.35,
+              mass: 2.0,
+              color: 0xfbbf24
+            });
+            return blocks;
+          }
+        },
+        {
+          id: 4,
+          name: 'Castle Gatehouse',
+          snowballs: 10,
+          goalRatio: 0.9,
+          hint: 'Three support columns hold up two upper decks—take out the middle or outer legs.',
+          buildBlocks: function () {
+            const blocks = [];
+            const legXs = [-3.2, 0, 3.2];
+            // Ground floor pillars
+            legXs.forEach((lx) => {
+              blocks.push({
+                x: lx,
+                y: 0.7,
+                z: -15,
+                w: 1.3,
+                h: 1.4,
+                d: 1.3,
+                mass: 2.2,
+                color: 0x38bdf8
+              });
+            });
+            // Lower deck spans
+            blocks.push({ x: -1.6, y: 1.8, z: -15, w: 3.2, h: 0.8, d: 1.3, mass: 2.0, color: 0x60a5fa });
+            blocks.push({ x: 1.6,  y: 1.8, z: -15, w: 3.2, h: 0.8, d: 1.3, mass: 2.0, color: 0x60a5fa });
+
+            // Second tier pillars
+            [-1.6, 1.6].forEach((px) => {
+              blocks.push({
+                x: px,
+                y: 2.85,
+                z: -15,
+                w: 1.25,
+                h: 1.3,
+                d: 1.3,
+                mass: 1.9,
+                color: 0x34d399
+              });
+            });
+
+            // Upper roof beam & finial
+            blocks.push({ x: 0, y: 3.9, z: -15, w: 4.6, h: 0.8, d: 1.3, mass: 1.8, color: 0xfbbf24 });
+            blocks.push({ x: 0, y: 4.9, z: -15, w: 1.3, h: 1.2, d: 1.3, mass: 1.5, color: 0xfb7185 });
+            return blocks;
+          }
+        },
+        {
+          id: 5,
+          name: 'Twin Fortress Citadel',
+          snowballs: 11,
+          goalRatio: 0.9,
+          hint: 'Final level! Split your snowballs between both towers to bring them down.',
+          buildBlocks: function () {
+            const blocks = [];
+            const centers = [-3.4, 3.4];
+
+            centers.forEach((cx, idx) => {
+              // 2x2 base
+              for (let dx = -0.75; dx <= 0.75; dx += 1.5) {
+                for (let dy = 0; dy < 2; dy++) {
+                  blocks.push({
+                    x: cx + dx,
+                    y: 0.65 + dy * 1.3,
+                    z: -15 - idx * 1.2,
+                    w: 1.3,
+                    h: 1.3,
+                    d: 1.3,
+                    mass: 2.1,
+                    color: idx === 0 ? 0x38bdf8 : 0x818cf8
+                  });
+                }
+              }
+              // Mid deck
+              blocks.push({
+                x: cx,
+                y: 3.15,
+                z: -15 - idx * 1.2,
+                w: 3.1,
+                h: 0.8,
+                d: 1.3,
+                mass: 1.9,
+                color: 0xfbbf24
+              });
+              // Top spire block
+              blocks.push({
+                x: cx,
+                y: 4.2,
+                z: -15 - idx * 1.2,
+                w: 1.25,
+                h: 1.25,
+                d: 1.25,
+                mass: 1.6,
+                color: 0xf472b6
+              });
+            });
+
+            return blocks;
+          }
+        },
+        {
+          id: 6,
+          name: 'Triple Colonnade',
+        snowballs: 11,
+        goalRatio: 0.9,
+        hint: 'Three columns linked by overhead beams—topple one side to pull the beams.',
+        buildBlocks: function () {
+          const blocks = [];
+          const xs = [-3.6, 0, 3.6];
+          xs.forEach((x, idx) => {
+            for (let y = 0; y < 3; y++) {
+              blocks.push({
+                x,
+                y: 0.65 + y * 1.3,
+                z: -15,
+                w: 1.25,
+                h: 1.3,
+                d: 1.25,
+                mass: 2.0,
+                color: idx === 1 ? 0x34d399 : 0x38bdf8
+              });
+            }
+          });
+          blocks.push({ x: -1.8, y: 4.45, z: -15, w: 3.8, h: 0.8, d: 1.25, mass: 1.9, color: 0xfbbf24 });
+          blocks.push({ x: 1.8,  y: 4.45, z: -15, w: 3.8, h: 0.8, d: 1.25, mass: 1.9, color: 0xfbbf24 });
+          blocks.push({ x: 0,    y: 5.45, z: -15, w: 1.5, h: 1.2, d: 1.25, mass: 1.6, color: 0xf472b6 });
+          return blocks;
+        }
+      },
+      {
+        id: 7,
+        name: 'Inverted V-Arch',
+        snowballs: 12,
+        goalRatio: 0.9,
+        hint: 'Angled side legs brace a central keystone—knock out a leg to drop the center.',
+        buildBlocks: function () {
+          const blocks = [];
+          // Outer support stacks
+          [-4.2, 4.2].forEach((x) => {
+            for (let y = 0; y < 2; y++) {
+              blocks.push({
+                x,
+                y: 0.65 + y * 1.3,
+                z: -15,
+                w: 1.3,
+                h: 1.3,
+                d: 1.3,
+                mass: 2.1,
+                color: 0x60a5fa
+              });
+            }
+          });
+          // Inner support stacks
+          [-2.0, 2.0].forEach((x) => {
+            for (let y = 0; y < 3; y++) {
+              blocks.push({
+                x,
+                y: 0.65 + y * 1.3,
+                z: -15,
+                w: 1.25,
+                h: 1.3,
+                d: 1.3,
+                mass: 2.0,
+                color: 0x38bdf8
+              });
+            }
+          });
+          // Upper arch deck & crown
+          blocks.push({ x: 0, y: 4.45, z: -15, w: 5.2, h: 0.8, d: 1.3, mass: 2.0, color: 0xfbbf24 });
+          blocks.push({ x: -1.1, y: 5.45, z: -15, w: 1.2, h: 1.2, d: 1.2, mass: 1.5, color: 0xf87171 });
+          blocks.push({ x: 1.1,  y: 5.45, z: -15, w: 1.2, h: 1.2, d: 1.2, mass: 1.5, color: 0xf87171 });
+          return blocks;
+        }
+      },
+      {
+        id: 8,
+        name: 'Staggered Watchtowers',
+        snowballs: 12,
+        goalRatio: 0.9,
+        hint: 'Front and back towers overlap—aim for the tall front column first.',
+        buildBlocks: function () {
+          const blocks = [];
+          // Front left tall tower
+          for (let y = 0; y < 4; y++) {
+            blocks.push({
+              x: -2.4,
+              y: 0.6 + y * 1.2,
+              z: -13.5,
+              w: 1.2,
+              h: 1.2,
+              d: 1.2,
+              mass: 1.8,
+              color: 0xf472b6
+            });
+          }
+          // Back center tower
+          for (let y = 0; y < 4; y++) {
+            blocks.push({
+              x: 0.6,
+              y: 0.65 + y * 1.3,
+              z: -16.5,
+              w: 1.35,
+              h: 1.3,
+              d: 1.35,
+              mass: 2.1,
+              color: 0x38bdf8
+            });
+          }
+          // Front right low bunker with cap
+          for (let col = 0; col < 2; col++) {
+            blocks.push({
+              x: 2.6 + col * 1.45,
+              y: 0.65,
+              z: -13.8,
+              w: 1.3,
+              h: 1.3,
+              d: 1.3,
+              mass: 2.0,
+              color: 0x34d399
+            });
+          }
+          blocks.push({ x: 3.325, y: 1.7, z: -13.8, w: 2.75, h: 0.8, d: 1.3, mass: 1.7, color: 0xfbbf24 });
+          return blocks;
+        }
+      },
+      {
+        id: 9,
+        name: 'Double Courtyard Keep',
+        snowballs: 13,
+        goalRatio: 0.9,
+        hint: 'Wide courtyard walls with elevated towers—clear the outer walls to collapse the upper tiers.',
+        buildBlocks: function () {
+          const blocks = [];
+          const baseXs = [-4.0, -1.4, 1.4, 4.0];
+          baseXs.forEach((x, idx) => {
+            blocks.push({
+              x,
+              y: 0.65,
+              z: -15,
+              w: 1.35,
+              h: 1.3,
+              d: 1.35,
+              mass: 2.1,
+              color: idx % 2 === 0 ? 0x60a5fa : 0x38bdf8
+            });
+          });
+
+          // Mid-level blocks above inner/outer pairs
+          [-2.7, 2.7].forEach((x) => {
+            blocks.push({ x, y: 1.7, z: -15, w: 2.6, h: 0.8, d: 1.3, mass: 1.8, color: 0xfbbf24 });
+            blocks.push({ x, y: 2.75, z: -15, w: 1.25, h: 1.3, d: 1.25, mass: 1.8, color: 0x34d399 });
+          });
+
+          // Central bridge & spire
+          blocks.push({ x: 0, y: 3.8, z: -15, w: 4.2, h: 0.8, d: 1.3, mass: 1.8, color: 0xa78bfa });
+          blocks.push({ x: 0, y: 4.8, z: -15, w: 1.3, h: 1.2, d: 1.3, mass: 1.5, color: 0xfb7185 });
+          return blocks;
+        }
+      },
+      {
+        id: 10,
+        name: 'Grand Winter Bastion',
+        snowballs: 14,
+        goalRatio: 0.9,
+        hint: 'Final challenge! Target the load-bearing pillars under the bridges for a full cascade.',
+        buildBlocks: function () {
+          const blocks = [];
+          const pillarXs = [-4.2, -1.4, 1.4, 4.2];
+
+          // Two-story pillars
+          pillarXs.forEach((x, i) => {
+            for (let y = 0; y < 2; y++) {
+              blocks.push({
+                x,
+                y: 0.65 + y * 1.3,
+                z: -15,
+                w: 1.25,
+                h: 1.3,
+                d: 1.25,
+                mass: 2.0,
+                color: i < 2 ? 0x38bdf8 : 0x818cf8
+              });
+            }
+          });
+
+          // Lower crossbeams
+          [-2.8, 0, 2.8].forEach((x) => {
+            blocks.push({ x, y: 3.0, z: -15, w: 2.7, h: 0.75, d: 1.25, mass: 1.8, color: 0xfbbf24 });
+          });
+
+          // Upper tier columns
+          [-2.2, 2.2].forEach((x) => {
+            blocks.push({ x, y: 4.0, z: -15, w: 1.2, h: 1.25, d: 1.2, mass: 1.7, color: 0x34d399 });
+          });
+
+          // Top crown beam and finial
+          blocks.push({ x: 0, y: 5.0, z: -15, w: 4.6, h: 0.75, d: 1.25, mass: 1.7, color: 0xf472b6 });
+          blocks.push({ x: 0, y: 5.95, z: -15, w: 1.3, h: 1.15, d: 1.25, mass: 1.4, color: 0xf87171 });
+
+          return blocks;
+        }
+      }
+    ];
+
+      // =========================================================================
+      // 2. DOM REFERENCES & GAME STATE
+      // =========================================================================
+      const canvas = document.getElementById('game-canvas');
+      const levelBadgeEl = document.getElementById('level-badge');
+      const cycleBadgeEl = document.getElementById('cycle-badge');
+      const levelTitleEl = document.getElementById('level-title');
+      const livesCountEl = document.getElementById('lives-count');
+      const snowballsCountEl = document.getElementById('snowballs-count');
+      const progressTextEl = document.getElementById('progress-text');
+      const scoreTextEl = document.getElementById('score-text');
+      const statusToastEl = document.getElementById('status-toast');
+
+      const btnThrow = document.getElementById('btn-throw');
+      const btnRetry = document.getElementById('btn-retry');
+      const btnPower = document.getElementById('btn-power');
+      const powerLabelEl = document.getElementById('power-label');
+      const btnHelp = document.getElementById('btn-help');
+
+      const outcomeModal = document.getElementById('outcome-modal');
+      const outcomeIconEl = document.getElementById('outcome-icon');
+      const outcomeTitleEl = document.getElementById('outcome-title');
+      const outcomeMessageEl = document.getElementById('outcome-message');
+      const btnModalRetry = document.getElementById('btn-modal-retry');
+      const btnModalNext = document.getElementById('btn-modal-next');
+
+      const helpModal = document.getElementById('help-modal');
+      const btnCloseHelp = document.getElementById('btn-close-help');
+      const btnGotIt = document.getElementById('btn-got-it');
+
+      const state = {
+        levelIndex: 0,
+        cycleCount: 1,
+        lives: 3,
+        maxLives: 3,
+        score: 0,
+        snowballsLeft: 7,
+        highPower: true,
+        isRoundEnded: false,
+        isGameOver: false,
+        settleTimer: 0,
+        lastThrowTime: 0,
+        yaw: 0,
+        pitch: 0.05,
+        isDragging: false,
+        dragMoved: false,
+        lastPointerX: 0,
+        lastPointerY: 0,
+        keysPressed: {}
+      };
+
+      // =========================================================================
+      // 3. THREE.JS & CANNON.JS INITIALIZATION
+      // =========================================================================
+      let scene, camera, renderer;
+      let world, groundBody;
+      let towerEntities = []; // { mesh, body, initialY, initialPos, initialQuat }
+      let snowballEntities = []; // { mesh, body, spawnTime }
+      let particleBursts = []; // { points, velocities, life }
+      let toastTimeout = null;
+      let animationFrameId = null;
+      let lastFrameTime = performance.now();
+
+      function showToast(message, durationMs = 2600) {
+        statusToastEl.textContent = message;
+        statusToastEl.style.opacity = '1';
+        if (toastTimeout) {
+          clearTimeout(toastTimeout);
+        }
+        toastTimeout = setTimeout(() => {
+          statusToastEl.style.opacity = '0';
+        }, durationMs);
+      }
+
+      function initThreeAndCannon() {
+        // Scene with crisp winter sky fog
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xbae6fd);
+        scene.fog = new THREE.FogExp2(0xbae6fd, 0.016);
+
+        // First-person camera at eye height
+        camera = new THREE.PerspectiveCamera(
+          65,
+          window.innerWidth / window.innerHeight,
+          0.1,
+          160
+        );
+        camera.position.set(0, 2.2, 0);
+        camera.rotation.order = 'YXZ';
+
+        // Renderer with shadows and responsive sizing
+        renderer = new THREE.WebGLRenderer({
+          canvas: canvas,
+          antialias: true,
+          powerPreference: 'high-performance'
+        });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        // Lighting: Hemisphere sky/snow light + directional sun shadow caster
+        const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x94a3b8, 0.95);
+        hemiLight.position.set(0, 40, 0);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+        dirLight.position.set(12, 24, 10);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 2;
+        dirLight.shadow.camera.far = 75;
+        const d = 22;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        // Physics World
+        world = new CANNON.World();
+        world.gravity.set(0, -14.5, 0);
+        world.broadphase = new CANNON.NaiveBroadphase();
+        world.solver.iterations = 10;
+        world.allowSleep = true;
+
+        const groundMaterial = new CANNON.Material('groundMaterial');
+        const blockMaterial = new CANNON.Material('blockMaterial');
+        const snowballMaterial = new CANNON.Material('snowballMaterial');
+
+        world.addContactMaterial(
+          new CANNON.ContactMaterial(groundMaterial, blockMaterial, {
+            friction: 0.65,
+            restitution: 0.08
+          })
+        );
+        world.addContactMaterial(
+          new CANNON.ContactMaterial(blockMaterial, blockMaterial, {
+            friction: 0.55,
+            restitution: 0.06
+          })
+        );
+        world.addContactMaterial(
+          new CANNON.ContactMaterial(snowballMaterial, blockMaterial, {
+            friction: 0.4,
+            restitution: 0.25
+          })
+        );
+        world.addContactMaterial(
+          new CANNON.ContactMaterial(snowballMaterial, groundMaterial, {
+            friction: 0.5,
+            restitution: 0.2
+          })
+        );
+
+        // Store materials on world for easy access
+        world._materials = { groundMaterial, blockMaterial, snowballMaterial };
+
+        // Ground plane (Visual + Cannon physics)
+        const groundGeo = new THREE.PlaneGeometry(140, 140);
+        const groundMat = new THREE.MeshStandardMaterial({
+          color: 0xf8fafc,
+          roughness: 0.85,
+          metalness: 0.05
+        });
+        const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+        groundMesh.rotation.x = -Math.PI / 2;
+        groundMesh.receiveShadow = true;
+        scene.add(groundMesh);
+
+        groundBody = new CANNON.Body({
+          mass: 0,
+          material: groundMaterial
+        });
+        groundBody.addShape(new CANNON.Plane());
+        groundBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+        world.addBody(groundBody);
+
+        // Decorative winter pine trees around the perimeter for spatial depth
+        buildSceneryTrees();
+      }
+
+      function buildSceneryTrees() {
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
+        const foliageMat = new THREE.MeshStandardMaterial({ color: 0x1e5631, roughness: 0.8 });
+
+        const treeCoords = [
+          [-13, -10], [-14, -20], [13, -11], [14, -21],
+          [-10, -26], [10, -26], [0, -29], [-16, -4], [16, -4]
+        ];
+
+        treeCoords.forEach(([x, z]) => {
+          const group = new THREE.Group();
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 2.2, 7), trunkMat);
+          trunk.position.y = 1.1;
+          trunk.castShadow = true;
+          group.add(trunk);
+
+          const cone1 = new THREE.Mesh(new THREE.ConeGeometry(2.1, 3.6, 8), foliageMat);
+          cone1.position.y = 3.5;
+          cone1.castShadow = true;
+          group.add(cone1);
+
+          const cone2 = new THREE.Mesh(new THREE.ConeGeometry(1.55, 2.9, 8), foliageMat);
+          cone2.position.y = 5.4;
+          cone2.castShadow = true;
+          group.add(cone2);
+
+          group.position.set(x, 0, z);
+          scene.add(group);
+        });
+      }
+
+      // =========================================================================
+      // 4. TOWER & LEVEL MANAGEMENT
+      // =========================================================================
+      function getCycleSnowballCount(baseSnowballs, cycleCount) {
+        // Each subsequent full cycle through all 10 levels reduces snowballs by 1 per loop,
+        // while always keeping at least 3 snowballs so every level remains playable.
+        const reduction = Math.max(0, cycleCount - 1);
+        return Math.max(3, baseSnowballs - reduction);
+      }
+
+      function resetFullCampaign() {
+        state.cycleCount = 1;
+        state.lives = state.maxLives;
+        state.score = 0;
+        state.isGameOver = false;
+        loadLevel(0);
+      }
+
+      function clearDynamicEntities() {
+        towerEntities.forEach((item) => {
+          scene.remove(item.mesh);
+          world.remove(item.body);
+        });
+        towerEntities = [];
+
+        snowballEntities.forEach((sb) => {
+          scene.remove(sb.mesh);
+          world.remove(sb.body);
+        });
+        snowballEntities = [];
+      }
+
+      function loadLevel(index, options = {}) {
+        try {
+          const keepProgress = Boolean(options.keepProgress);
+          if (!keepProgress && state.isGameOver) {
+            state.cycleCount = 1;
+            state.lives = state.maxLives;
+            state.score = 0;
+            state.isGameOver = false;
+          }
+
+          state.levelIndex = ((index % LEVELS.length) + LEVELS.length) % LEVELS.length;
+          const level = LEVELS[state.levelIndex];
+
+          clearDynamicEntities();
+
+          state.snowballsLeft = getCycleSnowballCount(level.snowballs, state.cycleCount);
+          state.isRoundEnded = false;
+          state.settleTimer = 0;
+          state.yaw = 0;
+          state.pitch = 0.06;
+          updateCameraRotation();
+
+          outcomeModal.classList.add('hidden');
+          outcomeModal.classList.remove('flex');
+
+          const specs = level.buildBlocks();
+          const { blockMaterial } = world._materials;
+
+          specs.forEach((spec) => {
+            const geo = new THREE.BoxGeometry(spec.w, spec.h, spec.d);
+            const mat = new THREE.MeshStandardMaterial({
+              color: spec.color,
+              roughness: 0.45,
+              metalness: 0.1
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(spec.x, spec.y, spec.z);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+
+            // Subtle dark edge outline so stacked blocks read clearly in 3D
+            const edges = new THREE.EdgesGeometry(geo);
+            const line = new THREE.LineSegments(
+              edges,
+              new THREE.LineBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.25 })
+            );
+            mesh.add(line);
+            scene.add(mesh);
+
+            const halfExtents = new CANNON.Vec3(spec.w / 2, spec.h / 2, spec.d / 2);
+            const shape = new CANNON.Box(halfExtents);
+            const body = new CANNON.Body({
+              mass: spec.mass,
+              material: blockMaterial,
+              linearDamping: 0.08,
+              angularDamping: 0.12,
+              allowSleep: true,
+              sleepSpeedLimit: 0.25,
+              sleepTimeLimit: 0.6
+            });
+            body.addShape(shape);
+            body.position.set(spec.x, spec.y, spec.z);
+            world.addBody(body);
+
+            // Bottom-row blocks rest directly on the ground (bottom edge near y = 0)
+            const isGroundRow = spec.y - spec.h / 2 <= 0.12;
+
+            towerEntities.push({
+              mesh,
+              body,
+              initialX: spec.x,
+              initialY: spec.y,
+              initialZ: spec.z,
+              height: spec.h,
+              isGroundRow
+            });
+          });
+
+          updateHud();
+          const cycleNote = state.cycleCount > 1
+            ? ` (Loop ${state.cycleCount}: ${state.snowballsLeft} snowballs)`
+            : '';
+          showToast(`Level ${level.id}: ${level.name}${cycleNote} — ${level.hint}`, 3400);
+        } catch (err) {
+          showToast('Unable to load level blocks.', 2500);
+        }
+      }
+
+      // A block counts as toppled/knocked down if it has fallen significantly from its starting height,
+      // slid/shifted noticeably off its original spot, or tilted past ~26 degrees.
+      // Ground-row blocks are excluded from the percentage calculation.
+      function calculateToppleRatio() {
+        const scorableBlocks = towerEntities.filter((item) => !item.isGroundRow);
+        if (scorableBlocks.length === 0) return 1;
+        let toppled = 0;
+
+        const upVec = new THREE.Vector3(0, 1, 0);
+        const blockUp = new THREE.Vector3();
+
+        for (let i = 0; i < scorableBlocks.length; i++) {
+          const item = scorableBlocks[i];
+          const pos = item.body.position;
+          const fallenDistance = item.initialY - pos.y;
+          const lateralShift = Math.hypot(pos.x - item.initialX, pos.z - item.initialZ);
+
+          blockUp.set(0, 1, 0).applyQuaternion(item.mesh.quaternion);
+          const tiltAngle = blockUp.angleTo(upVec); // radians
+
+          if (
+            fallenDistance > Math.max(0.28, item.height * 0.25) ||
+            lateralShift > 0.75 ||
+            tiltAngle > 0.45
+          ) {
+            toppled++;
+          }
+        }
+
+        return toppled / scorableBlocks.length;
+      }
+
+      function updateHud() {
+        const level = LEVELS[state.levelIndex];
+        levelBadgeEl.textContent = `Level ${level.id} / ${LEVELS.length}`;
+        cycleBadgeEl.textContent = `Loop ${state.cycleCount}`;
+        levelTitleEl.textContent = level.name;
+        livesCountEl.textContent = String(Math.max(0, state.lives));
+        snowballsCountEl.textContent = String(state.snowballsLeft);
+
+        const ratio = calculateToppleRatio();
+        const pct = Math.min(100, Math.round(ratio * 100));
+        progressTextEl.textContent = `${pct}%`;
+        scoreTextEl.textContent = String(state.score);
+
+        if (ratio >= level.goalRatio) {
+          progressTextEl.className = 'text-emerald-400 font-extrabold text-sm sm:text-base';
+        } else {
+          progressTextEl.className = 'text-sky-300 font-extrabold text-sm sm:text-base';
+        }
+
+        btnThrow.disabled = state.snowballsLeft <= 0 || state.isRoundEnded || state.isGameOver;
+        btnThrow.style.opacity = btnThrow.disabled ? '0.5' : '1';
+      }
+
+      // =========================================================================
+      // 5. SNOWBALL THROWING & PARTICLE EFFECTS
+      // =========================================================================
+      function spawnSnowBurst(position) {
+        const count = 14;
+        const positions = new Float32Array(count * 3);
+        const velocities = [];
+
+        for (let i = 0; i < count; i++) {
+          positions[i * 3] = position.x;
+          positions[i * 3 + 1] = position.y;
+          positions[i * 3 + 2] = position.z;
+
+          velocities.push({
+            x: (Math.random() - 0.5) * 6,
+            y: Math.random() * 4 + 1,
+            z: (Math.random() - 0.5) * 6
+          });
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+        const mat = new THREE.PointsMaterial({
+          color: 0xffffff,
+          size: 0.24,
+          transparent: true,
+          opacity: 0.95
+        });
+
+        const points = new THREE.Points(geo, mat);
+        scene.add(points);
+
+        particleBursts.push({
+          points,
+          velocities,
+          life: 0.65
+        });
+      }
+
+      function throwSnowball() {
+        if (state.isRoundEnded) return;
+        if (state.snowballsLeft <= 0) return;
+
+        const now = performance.now();
+        if (now - state.lastThrowTime < 180) return;
+        state.lastThrowTime = now;
+
+        state.snowballsLeft -= 1;
+        state.settleTimer = 0;
+        updateHud();
+
+        // Compute forward aim vector from camera
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+        const spawnPos = camera.position.clone().addScaledVector(forward, 1.1);
+        spawnPos.y -= 0.12;
+
+        const radius = 0.28;
+        const sbGeo = new THREE.SphereGeometry(radius, 14, 14);
+        const sbMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.35,
+          metalness: 0.05
+        });
+        const sbMesh = new THREE.Mesh(sbGeo, sbMat);
+        sbMesh.position.copy(spawnPos);
+        sbMesh.castShadow = true;
+        scene.add(sbMesh);
+
+        const sbBody = new CANNON.Body({
+          mass: 1.55,
+          material: world._materials.snowballMaterial,
+          linearDamping: 0.02
+        });
+        sbBody.addShape(new CANNON.Sphere(radius));
+        sbBody.position.set(spawnPos.x, spawnPos.y, spawnPos.z);
+
+        const speed = state.highPower ? 25.5 : 19.0;
+        // Slight upward loft so throws feel natural and arc cleanly toward towers
+        const loftBoost = state.highPower ? 2.4 : 3.2;
+        sbBody.velocity.set(
+          forward.x * speed,
+          forward.y * speed + loftBoost,
+          forward.z * speed
+        );
+
+        sbBody.addEventListener('collide', (event) => {
+          const impactSpeed = event.contact.getImpactVelocityAlongNormal();
+          if (impactSpeed > 3.5) {
+            spawnSnowBurst(sbMesh.position);
+          }
+        });
+
+        world.addBody(sbBody);
+
+        snowballEntities.push({
+          mesh: sbMesh,
+          body: sbBody,
+          spawnTime: now
+        });
+
+        // Subtle recoil kick on crosshair
+        const crosshair = document.getElementById('crosshair');
+        crosshair.style.transform = 'translate(-50%, -50%) scale(1.25)';
+        setTimeout(() => {
+          crosshair.style.transform = 'translate(-50%, -50%) scale(1)';
+        }, 110);
+      }
+
+      // =========================================================================
+      // 6. ROUND EVALUATION & MODALS
+      // =========================================================================
+      function evaluateRound(forceEnd) {
+        if (state.isRoundEnded || state.isGameOver) return;
+
+        const level = LEVELS[state.levelIndex];
+        const ratio = calculateToppleRatio();
+        const pct = Math.round(ratio * 100);
+
+        if (ratio >= level.goalRatio) {
+          state.isRoundEnded = true;
+          const topplePoints = pct * 10;
+          const snowballBonus = state.snowballsLeft * 150;
+          const cycleMultiplierBonus = (state.cycleCount - 1) * 250;
+          const earnedPoints = topplePoints + snowballBonus + cycleMultiplierBonus;
+          state.score += earnedPoints;
+          updateHud();
+
+          const isCycleComplete = state.levelIndex === LEVELS.length - 1;
+          outcomeIconEl.textContent = isCycleComplete ? '👑' : '🎉';
+          outcomeTitleEl.textContent = isCycleComplete
+            ? `Loop ${state.cycleCount} Cleared!`
+            : `Level ${level.id} Cleared!`;
+          outcomeMessageEl.textContent = isCycleComplete
+            ? `You knocked down ${pct}% (+${earnedPoints} pts)! Total Score: ${state.score}. Next up is Loop ${state.cycleCount + 1} with 1 fewer snowball per level!`
+            : `Awesome shot! You knocked down ${pct}% (+${earnedPoints} pts) with ${state.snowballsLeft} snowball(s) left. Total Score: ${state.score}.`;
+
+          btnModalRetry.textContent = 'Replay Level';
+          btnModalNext.textContent = isCycleComplete
+            ? `Start Loop ${state.cycleCount + 1} →`
+            : 'Next Level →';
+          btnModalNext.classList.remove('hidden');
+          outcomeModal.classList.remove('hidden');
+          outcomeModal.classList.add('flex');
+          return;
+        }
+
+        if (forceEnd || state.snowballsLeft <= 0) {
+          state.isRoundEnded = true;
+          state.lives = Math.max(0, state.lives - 1);
+          updateHud();
+
+          if (state.lives <= 0) {
+            state.isGameOver = true;
+            outcomeIconEl.textContent = '🏁';
+            outcomeTitleEl.textContent = 'Game Over — Out of Lives!';
+            outcomeMessageEl.textContent = `You reached Level ${level.id} on Loop ${state.cycleCount} with ${pct}% toppled. Final Total Score: ${state.score} points!`;
+
+            btnModalRetry.classList.add('hidden');
+            btnModalNext.textContent = 'Play Again (3 Lives) ↺';
+            btnModalNext.classList.remove('hidden');
+            outcomeModal.classList.remove('hidden');
+            outcomeModal.classList.add('flex');
+            return;
+          }
+
+          outcomeIconEl.textContent = '💔';
+          outcomeTitleEl.textContent = `Out of Snowballs! (${state.lives} ${state.lives === 1 ? 'Life' : 'Lives'} Left)`;
+          outcomeMessageEl.textContent = `You toppled ${pct}% of the tower (need ${Math.round(level.goalRatio * 100)}%). You lost 1 life — Total Score: ${state.score}.`;
+
+          btnModalRetry.classList.remove('hidden');
+          btnModalRetry.textContent = 'Try Again';
+          btnModalNext.classList.add('hidden');
+          outcomeModal.classList.remove('hidden');
+          outcomeModal.classList.add('flex');
+        }
+      }
+
+      // =========================================================================
+      // 7. CAMERA LOOK & INPUT CONTROLS (MOUSE, TOUCH, KEYBOARD)
+      // =========================================================================
+      function updateCameraRotation() {
+        // Clamp pitch so the player cannot flip upside down
+        state.pitch = Math.max(-0.55, Math.min(0.85, state.pitch));
+        // Clamp yaw to a comfortable forward-facing arc toward the towers
+        state.yaw = Math.max(-1.15, Math.min(1.15, state.yaw));
+
+        camera.rotation.y = state.yaw;
+        camera.rotation.x = state.pitch;
+      }
+
+      function handlePointerDown(e) {
+        if (e.target.closest('button') || e.target.closest('#outcome-modal') || e.target.closest('#help-modal')) {
+          return;
+        }
+        state.isDragging = true;
+        state.dragMoved = false;
+        state.lastPointerX = e.clientX;
+        state.lastPointerY = e.clientY;
+      }
+
+      function handlePointerMove(e) {
+        if (!state.isDragging) return;
+        const dx = e.clientX - state.lastPointerX;
+        const dy = e.clientY - state.lastPointerY;
+
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+          state.dragMoved = true;
+        }
+
+        state.lastPointerX = e.clientX;
+        state.lastPointerY = e.clientY;
+
+        const sensitivity = 0.0042;
+        state.yaw -= dx * sensitivity;
+        state.pitch -= dy * sensitivity;
+        updateCameraRotation();
+      }
+
+      function handlePointerUp(e) {
+        if (!state.isDragging) return;
+        const wasClickTap = !state.dragMoved && e.pointerType === 'mouse';
+        state.isDragging = false;
+
+        // Clicking directly on the open scene throws a snowball if user didn't drag to aim
+        if (wasClickTap && !e.target.closest('header') && !e.target.closest('footer')) {
+          throwSnowball();
+        }
+      }
+
+      function handleKeyDown(e) {
+        state.keysPressed[e.code] = true;
+
+        if (e.code === 'Space') {
+          if (!helpModal.classList.contains('hidden') || !outcomeModal.classList.contains('hidden')) {
+            return;
+          }
+          e.preventDefault();
+          throwSnowball();
+        } else if (e.code === 'KeyR') {
+          loadLevel(state.levelIndex);
+        }
+      }
+
+      function handleKeyUp(e) {
+        state.keysPressed[e.code] = false;
+      }
+
+      function updateKeyboardLook(dt) {
+        const turnSpeed = 1.25 * dt;
+        let turned = false;
+
+        if (state.keysPressed['ArrowLeft'] || state.keysPressed['KeyA']) {
+          state.yaw += turnSpeed;
+          turned = true;
+        }
+        if (state.keysPressed['ArrowRight'] || state.keysPressed['KeyD']) {
+          state.yaw -= turnSpeed;
+          turned = true;
+        }
+        if (state.keysPressed['ArrowUp'] || state.keysPressed['KeyW']) {
+          state.pitch += turnSpeed * 0.75;
+          turned = true;
+        }
+        if (state.keysPressed['ArrowDown'] || state.keysPressed['KeyS']) {
+          state.pitch -= turnSpeed * 0.75;
+          turned = true;
+        }
+
+        if (turned) {
+          updateCameraRotation();
+        }
+      }
+
+      function bindEvents() {
+        window.addEventListener('resize', () => {
+          if (!camera || !renderer) return;
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        });
+
+        canvas.addEventListener('pointerdown', handlePointerDown);
+        window.addEventListener('pointermove', handlePointerMove);
+        window.addEventListener('pointerup', handlePointerUp);
+        window.addEventListener('pointercancel', () => {
+          state.isDragging = false;
+        });
+
+        window.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('keyup', handleKeyUp);
+
+        btnThrow.addEventListener('click', throwSnowball);
+
+        btnRetry.addEventListener('click', () => {
+          if (state.isGameOver) {
+            resetFullCampaign();
+          } else {
+            loadLevel(state.levelIndex, { keepProgress: true });
+          }
+        });
+        btnModalRetry.addEventListener('click', () => {
+          btnModalRetry.classList.remove('hidden');
+          if (state.isGameOver) {
+            resetFullCampaign();
+          } else {
+            loadLevel(state.levelIndex, { keepProgress: true });
+          }
+        });
+
+        btnModalNext.addEventListener('click', () => {
+          btnModalRetry.classList.remove('hidden');
+          if (state.isGameOver) {
+            resetFullCampaign();
+          } else if (state.levelIndex >= LEVELS.length - 1) {
+            state.cycleCount += 1;
+            loadLevel(0, { keepProgress: true });
+          } else {
+            loadLevel(state.levelIndex + 1, { keepProgress: true });
+          }
+        });
+      }
+
+      // =========================================================================
+      // 8. MAIN ANIMATION & PHYSICS LOOP
+      // =========================================================================
+      function animate(now) {
+        animationFrameId = requestAnimationFrame(animate);
+
+        const rawDt = (now - lastFrameTime) / 1000;
+        lastFrameTime = now;
+        const dt = Math.min(rawDt, 0.05);
+
+        updateKeyboardLook(dt);
+
+        // Step physics simulation
+        world.step(1 / 60, dt, 3);
+
+        // Sync tower block meshes with physics bodies
+        for (let i = 0; i < towerEntities.length; i++) {
+          const item = towerEntities[i];
+          item.mesh.position.set(item.body.position.x, item.body.position.y, item.body.position.z);
+          item.mesh.quaternion.set(
+            item.body.quaternion.x,
+            item.body.quaternion.y,
+            item.body.quaternion.z,
+            item.body.quaternion.w
+          );
+        }
+
+        // Sync snowballs and clean up old ones
+        for (let i = snowballEntities.length - 1; i >= 0; i--) {
+          const sb = snowballEntities[i];
+          sb.mesh.position.set(sb.body.position.x, sb.body.position.y, sb.body.position.z);
+          sb.mesh.quaternion.set(
+            sb.body.quaternion.x,
+            sb.body.quaternion.y,
+            sb.body.quaternion.z,
+            sb.body.quaternion.w
+          );
+
+          const ageSec = (now - sb.spawnTime) / 1000;
+          if (ageSec > 5.5 || sb.body.position.y < -10) {
+            scene.remove(sb.mesh);
+            world.remove(sb.body);
+            snowballEntities.splice(i, 1);
+          }
+        }
+
+        // Update snow burst particles
+        for (let i = particleBursts.length - 1; i >= 0; i--) {
+          const burst = particleBursts[i];
+          burst.life -= dt;
+          if (burst.life <= 0) {
+            scene.remove(burst.points);
+            burst.points.geometry.dispose();
+            burst.points.material.dispose();
+            particleBursts.splice(i, 1);
+            continue;
+          }
+
+          const attr = burst.points.geometry.getAttribute('position');
+          for (let j = 0; j < burst.velocities.length; j++) {
+            const v = burst.velocities[j];
+            v.y -= 12 * dt;
+            attr.setXYZ(
+              j,
+              attr.getX(j) + v.x * dt,
+              attr.getY(j) + v.y * dt,
+              attr.getZ(j) + v.z * dt
+            );
+          }
+          attr.needsUpdate = true;
+          burst.points.material.opacity = Math.max(0, burst.life / 0.65);
+        }
+
+        updateHud();
+
+        // Check win/loss settlement once blocks have had time to fall
+        if (!state.isRoundEnded && helpModal.classList.contains('hidden')) {
+          const ratio = calculateToppleRatio();
+          const level = LEVELS[state.levelIndex];
+
+          if (ratio >= level.goalRatio) {
+            state.settleTimer += dt;
+            if (state.settleTimer > 1.1) {
+              evaluateRound(false);
+            }
+          } else if (state.snowballsLeft === 0 && snowballEntities.length === 0) {
+            state.settleTimer += dt;
+            if (state.settleTimer > 2.2) {
+              evaluateRound(true);
+            }
+          } else {
+            state.settleTimer = 0;
+          }
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      // =========================================================================
+      // 9. STARTUP
+      // =========================================================================
+      window.onload = function () {
+        initThreeAndCannon();
+        bindEvents();
+        resetFullCampaign();
+        lastFrameTime = performance.now();
+        animationFrameId = requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>

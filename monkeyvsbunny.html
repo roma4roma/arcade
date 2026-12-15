@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monkey vs. Bunny: Skunky's Laboratory</title>
+    <!-- Tailwind CSS for modern responsive layout and UI elements -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Fredoka for playful gaming typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome icons for weapon and UI symbols -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Fredoka', 'Inter', sans-serif;
+            background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #1f2937 100%);
+            color: #f3f4f6;
+            overflow-x: hidden;
+        }
+        .gaming-card {
+            background: rgba(17, 24, 39, 0.85);
+            backdrop-filter: blur(12px);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+        }
+        .tier-common { color: #9ca3af; border-color: #4b5563; }
+        .tier-uncommon { color: #4ade80; border-color: #16a34a; }
+        .tier-rare { color: #60a5fa; border-color: #2563eb; }
+        .tier-epic { color: #c084fc; border-color: #9333ea; }
+        .tier-legendary { color: #fbbf24; border-color: #d97706; text-shadow: 0 0 10px rgba(251, 191, 36, 0.5); }
+        
+        .glow-green { box-shadow: 0 0 20px rgba(34, 197, 94, 0.4); }
+        .glow-red { box-shadow: 0 0 20px rgba(239, 68, 68, 0.4); }
+        .glow-gold { box-shadow: 0 0 25px rgba(251, 191, 36, 0.6); }
+
+        @keyframes pulse-slow {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.03); }
+        }
+        .animate-pulse-slow {
+            animation: pulse-slow 3s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col justify-between p-3 sm:p-6">
+
+    <!-- Header / Title -->
+    <header class="text-center max-w-4xl mx-auto w-full mb-3">
+        <h1 class="text-3xl sm:text-5xl font-bold tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-purple-400 to-emerald-400 drop-shadow-lg">
+            MONKEY VS. BUNNY
+        </h1>
+        <p class="text-xs sm:text-sm text-indigo-300 font-semibold tracking-wide uppercase mt-1">
+            Skunky's Laboratory • 283 HP Combat & Weapon Gear Arena
+        </p>
+    </header>
+
+    <!-- Main Game Container -->
+    <main id="app-container" class="flex-1 flex flex-col items-center justify-center max-w-5xl mx-auto w-full gap-4">
+
+        <!-- Screen 1: Story / Intro Screen -->
+        <div id="screen-intro" class="gaming-card rounded-2xl p-6 sm:p-10 w-full max-w-2xl text-center shadow-2xl transition-all duration-300">
+            <div class="text-6xl sm:text-7xl mb-4">🧪🐵🐰</div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-yellow-400 mb-3">Welcome to Skunky's Secret Lab!</h2>
+            <p class="text-sm sm:text-base text-gray-300 mb-6 leading-relaxed">
+                Watch <span class="text-amber-400 font-bold">Monkey</span> and <span class="text-pink-400 font-bold">Bunny</span> battle with <span class="text-emerald-400 font-bold">283 Max HP</span>! You can swap and re-roll weapons or trigger a <span class="text-emerald-300 font-bold">Heal (+40 HP)</span> anytime during combat. Weapons scale from <span class="text-gray-400">Common</span> up to supreme <span class="text-yellow-400 font-bold">Legendary</span> tiers and display right on their bodies!
+            </p>
+            <div class="bg-indigo-950/60 p-4 rounded-xl border border-indigo-800/50 mb-6 text-left text-xs sm:text-sm text-indigo-200">
+                <p class="font-bold text-yellow-300 mb-1"><i class="fa-solid fa-bolt mr-2"></i> Features:</p>
+                <ul class="list-disc list-inside space-y-1">
+                    <li>Fighters start with <strong>283 HP</strong>!</li>
+                    <li>Hit the <strong>Heal</strong> button to restore 40 HP instantly.</li>
+                    <li>Weapons are visibly rendered right on Monkey & Bunny's bodies!</li>
+                    <li>Swap weapons anytime to roll a new tier from Skunky's lab.</li>
+                </ul>
+            </div>
+            <button onclick="startGame()" class="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-lg rounded-xl shadow-lg transition-transform transform active:scale-95 glow-green cursor-pointer">
+                <i class="fa-solid fa-flask mr-2"></i> Enter Laboratory Arena!
+            </button>
+        </div>
+
+        <!-- Screen 2: Main Battle Arena -->
+        <div id="screen-battle" class="hidden w-full flex flex-col gap-4">
+            
+            <!-- Round & Status Bar -->
+            <div class="gaming-card rounded-xl px-4 py-3 flex justify-between items-center text-sm sm:text-base font-semibold">
+                <div class="flex items-center gap-2">
+                    <span class="bg-indigo-600 px-3 py-1 rounded-lg text-white text-xs sm:text-sm" id="round-indicator">Round 1</span>
+                    <span class="text-gray-300 hidden sm:inline">Phase: <span id="game-phase-text" class="text-yellow-400">Laboratory Combat</span></span>
+                </div>
+                <div id="turn-notice" class="text-emerald-400 font-bold animate-pulse text-xs sm:text-sm">
+                    <i class="fa-solid fa-arrows-spin mr-1"></i> Ready for Battle
+                </div>
+                <button onclick="resetGame()" class="text-xs bg-red-600/80 hover:bg-red-600 text-white px-3 py-1.5 rounded-lg transition cursor-pointer">
+                    <i class="fa-solid fa-rotate-right mr-1"></i> Restart
+                </button>
+            </div>
+
+            <!-- Live Canvas Battle Stage -->
+            <div class="gaming-card rounded-2xl p-3 relative overflow-hidden flex flex-col items-center">
+                <div class="absolute top-3 left-4 right-4 flex justify-between z-10 text-xs font-bold text-gray-300 pointer-events-none">
+                    <div class="flex items-center gap-1.5">
+                        <span id="monkey-tier-badge" class="px-2 py-0.5 rounded border tier-common bg-black/50">Common</span>
+                        <span id="monkey-weapon-label" class="text-amber-300">Banana Peel</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span id="bunny-weapon-label" class="text-pink-300">Carrot</span>
+                        <span id="bunny-tier-badge" class="px-2 py-0.5 rounded border tier-common bg-black/50">Common</span>
+                    </div>
+                </div>
+
+                <canvas id="battleCanvas" class="w-full h-56 sm:h-72 rounded-xl bg-gradient-to-b from-slate-900 via-indigo-950 to-slate-950 border border-indigo-500/30 shadow-inner"></canvas>
+            </div>
+
+            <!-- Arena Fighters Stats Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                
+                <!-- Monkey Card (Player) -->
+                <div id="fighter-monkey" class="gaming-card rounded-2xl p-4 flex flex-col justify-between border-2 border-amber-500/40 relative overflow-hidden">
+                    <div>
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-lg sm:text-xl font-bold text-amber-400 flex items-center gap-2">
+                                <span>🐵</span> Monkey (You)
+                            </h3>
+                            <span id="monkey-hp-text" class="text-emerald-400 text-sm font-bold">283 / 283</span>
+                        </div>
+
+                        <!-- HP Bar -->
+                        <div class="w-full bg-gray-800 h-3 rounded-full overflow-hidden p-0.5 border border-gray-700 mb-3">
+                            <div id="monkey-hp-bar" class="bg-emerald-500 h-full rounded-full transition-all duration-500" style="width: 100%"></div>
+                        </div>
+
+                        <div class="flex justify-between items-center text-xs text-gray-300 bg-black/30 p-2.5 rounded-xl border border-white/5 mb-2">
+                            <span>Equipped Weapon ATK:</span>
+                            <span id="monkey-weapon-power" class="font-bold text-amber-300">10</span>
+                        </div>
+
+                        <!-- Weapon Swap Button -->
+                        <button onclick="swapMonkeyWeapon()" class="w-full py-1.5 px-3 bg-amber-600/80 hover:bg-amber-600 text-white font-bold text-xs rounded-lg transition shadow active:scale-95 cursor-pointer flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-shuffle"></i> Swap / Re-roll Weapon from Lab
+                        </button>
+                    </div>
+
+                    <!-- Monkey Combat Actions -->
+                    <div id="monkey-actions" class="grid grid-cols-4 gap-2 mt-3 opacity-50 pointer-events-none">
+                        <button onclick="playerAttack('normal')" class="py-2 px-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl transition shadow active:scale-95 cursor-pointer">
+                            <i class="fa-solid fa-hand-fist mr-1"></i> Strike
+                        </button>
+                        <button onclick="playerAttack('heavy')" class="py-2 px-1 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-xl transition shadow active:scale-95 cursor-pointer">
+                            <i class="fa-solid fa-fire mr-1"></i> Heavy
+                        </button>
+                        <button onclick="playerHeal()" class="py-2 px-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl transition shadow active:scale-95 cursor-pointer">
+                            <i class="fa-solid fa-heart-pulse mr-1"></i> Heal (+40)
+                        </button>
+                        <button onclick="playerAttack('special')" id="monkey-special-btn" class="py-2 px-1 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs rounded-xl transition shadow active:scale-95 cursor-pointer">
+                            <i class="fa-solid fa-bolt mr-1"></i> Special
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Bunny Card (CPU) -->
+                <div id="fighter-bunny" class="gaming-card rounded-2xl p-4 flex flex-col justify-between border-2 border-pink-500/40 relative overflow-hidden">
+                    <div>
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-lg sm:text-xl font-bold text-pink-400 flex items-center gap-2">
+                                <span>🐰</span> Bunny (CPU)
+                            </h3>
+                            <span id="bunny-hp-text" class="text-emerald-400 text-sm font-bold">283 / 283</span>
+                        </div>
+
+                        <!-- HP Bar -->
+                        <div class="w-full bg-gray-800 h-3 rounded-full overflow-hidden p-0.5 border border-gray-700 mb-3">
+                            <div id="bunny-hp-bar" class="bg-emerald-500 h-full rounded-full transition-all duration-500" style="width: 100%"></div>
+                        </div>
+
+                        <div class="flex justify-between items-center text-xs text-gray-300 bg-black/30 p-2.5 rounded-xl border border-white/5">
+                            <span>Equipped Weapon ATK:</span>
+                            <span id="bunny-weapon-power" class="font-bold text-pink-300">10</span>
+                        </div>
+                    </div>
+
+                    <!-- CPU Status Indicator -->
+                    <div id="bunny-status-box" class="bg-pink-950/30 p-2.5 rounded-xl border border-pink-900/40 text-center text-xs text-pink-300 font-semibold mt-3">
+                        <i class="fa-solid fa-robot mr-1"></i> CPU Bunny ready...
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Lab Run & Battle Combat Log -->
+            <div class="gaming-card rounded-2xl p-4 flex flex-col h-36">
+                <div class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2 flex items-center justify-between">
+                    <span><i class="fa-solid fa-terminal mr-1 text-yellow-400"></i> Battle & Laboratory Log</span>
+                    <span class="text-[10px] bg-white/10 px-2 py-0.5 rounded text-gray-300">Live Feed</span>
+                </div>
+                <div id="battle-log" class="flex-1 overflow-y-auto space-y-1.5 pr-2 text-xs sm:text-sm font-mono scroll-smooth">
+                    <div class="text-indigo-300">-> Entered Skunky's Laboratory with 283 HP. Preparing weapons...</div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Modal Popup / Alert Box -->
+    <div id="custom-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="gaming-card rounded-2xl p-6 sm:p-8 max-w-md w-full text-center border-2 border-yellow-500/50 shadow-2xl animate-pulse-slow">
+            <div id="modal-icon" class="text-5xl sm:text-6xl mb-3">🏆</div>
+            <h3 id="modal-title" class="text-2xl font-bold text-yellow-400 mb-2">Battle Concluded!</h3>
+            <p id="modal-message" class="text-sm sm:text-base text-gray-300 mb-6">Winner determined!</p>
+            <button onclick="closeModalAndReset()" class="w-full py-3 bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 text-gray-950 font-bold rounded-xl shadow-lg transition active:scale-95 cursor-pointer">
+                Play Again / New Lab Run
+            </button>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="text-center text-xs text-gray-500 mt-2">
+        Skunky's Laboratory Weapon Tier System • 283 Max HP & Heal Mechanics
+    </footer>
+
+    <!-- JavaScript Game Engine & Canvas Renderer -->
+    <script>
+        let round = 1;
+        let monkeyHP = 283;
+        let bunnyHP = 283;
+        let monkeyMaxHP = 283;
+        let bunnyMaxHP = 283;
+        let phase = 'lab';
+
+        let monkeyWeapon = null;
+        let bunnyWeapon = null;
+
+        // Animation state variables
+        let canvas, ctx;
+        let monkeyX = 100, bunnyX = 600;
+        let monkeyTargetX = 100, bunnyTargetX = 600;
+        let animState = 'idle';
+        let particleEffects = [];
+
+        const weaponTiers = [
+            { name: "Common", weight: 45, multiplier: 1.0, cssClass: "tier-common", color: "#9ca3af" },
+            { name: "Uncommon", weight: 25, multiplier: 1.3, cssClass: "tier-uncommon", color: "#4ade80" },
+            { name: "Rare", weight: 15, multiplier: 1.7, cssClass: "tier-rare", color: "#60a5fa" },
+            { name: "Epic", weight: 10, multiplier: 2.2, cssClass: "tier-epic", color: "#c084fc" },
+            { name: "Legendary", weight: 5, multiplier: 3.0, cssClass: "tier-legendary", color: "#fbbf24" }
+        ];
+
+        const monkeyWeaponCatalog = {
+            "Common": [
+                { name: "Slippery Banana Peel", baseDmg: 12, symbol: "🍌" },
+                { name: "Wooden Stick", baseDmg: 10, symbol: "🥢" }
+            ],
+            "Uncommon": [
+                { name: "Coconut Bomb", baseDmg: 18, symbol: "🥥" },
+                { name: "Vine Whip", baseDmg: 16, symbol: "🌿" }
+            ],
+            "Rare": [
+                { name: "Skunky Stink-Flask", baseDmg: 24, symbol: "🧪" },
+                { name: "Plasma Peashooter", baseDmg: 22, symbol: "🟢" }
+            ],
+            "Epic": [
+                { name: "Laser Gorilla Blaster", baseDmg: 32, symbol: "🔫" },
+                { name: "Golden Jungle Boomerang", baseDmg: 30, symbol: "🪃" }
+            ],
+            "Legendary": [
+                { name: "Banana Quantum Cannon", baseDmg: 42, symbol: "🌟" },
+                { name: "Skunky's Alpha Reactor", baseDmg: 40, symbol: "⚛️" }
+            ]
+        };
+
+        const bunnyWeaponCatalog = {
+            "Common": [
+                { name: "Squeaky Rubber Carrot", baseDmg: 11, symbol: "🥕" },
+                { name: "Clover Shield", baseDmg: 10, symbol: "🍀" }
+            ],
+            "Uncommon": [
+                { name: "Thumper Mallet", baseDmg: 17, symbol: "🔨" },
+                { name: "Cabbage Launcher", baseDmg: 16, symbol: "🥬" }
+            ],
+            "Rare": [
+                { name: "Electro-Hops Boots", baseDmg: 23, symbol: "⚡" },
+                { name: "Sonic Carrot Missile", baseDmg: 22, symbol: "🚀" }
+            ],
+            "Epic": [
+                { name: "Cyber Carrot Saber", baseDmg: 31, symbol: "🗡️" },
+                { name: "Bunny Mecha-Claw", baseDmg: 30, symbol: "🦾" }
+            ],
+            "Legendary": [
+                { name: "Moon-Beam Carrot Bazooka", baseDmg: 41, symbol: "🌠" },
+                { name: "Skunky's Omega Reactor", baseDmg: 40, symbol: "⚛️" }
+            ]
+        };
+
+        window.onload = function() {
+            canvas = document.getElementById('battleCanvas');
+            ctx = canvas.getContext('2d');
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            requestAnimationFrame(gameLoop);
+        };
+
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            monkeyX = canvas.width * 0.25;
+            bunnyX = canvas.width * 0.75;
+            monkeyTargetX = monkeyX;
+            bunnyTargetX = bunnyX;
+        }
+
+        function rollTier() {
+            const totalWeight = weaponTiers.reduce((sum, t) => sum + t.weight, 0);
+            let randomNum = Math.random() * totalWeight;
+            for (let tier of weaponTiers) {
+                if (randomNum < tier.weight) return tier;
+                randomNum -= tier.weight;
+            }
+            return weaponTiers[0];
+        }
+
+        function getRandomItem(arr) {
+            return arr[Math.floor(Math.random() * arr.length)];
+        }
+
+        function startGame() {
+            document.getElementById('screen-intro').classList.add('hidden');
+            document.getElementById('screen-battle').classList.remove('hidden');
+            round = 1;
+            monkeyHP = 283;
+            bunnyHP = 283;
+            updateHPBars();
+            resizeCanvas();
+            startNewRound();
+        }
+
+        function resetGame() {
+            document.getElementById('screen-battle').classList.add('hidden');
+            document.getElementById('screen-intro').classList.remove('hidden');
+            document.getElementById('battle-log').innerHTML = '<div class="text-indigo-300">-> Entered Skunky\'s Laboratory with 283 HP. Preparing weapons...</div>';
+        }
+
+        function startNewRound() {
+            phase = 'lab';
+            document.getElementById('round-indicator').innerText = `Round ${round}`;
+            document.getElementById('game-phase-text').innerText = "Skunky's Lab Weapon Run";
+            document.getElementById('turn-notice').innerHTML = '<i class="fa-solid fa-flask mr-1"></i> Grabbing Weapons from Lab...';
+            document.getElementById('turn-notice').className = "text-yellow-400 font-bold animate-pulse text-xs sm:text-sm";
+            
+            setPlayerActionsEnabled(false);
+            document.getElementById('bunny-status-box').innerHTML = '<i class="fa-solid fa-flask mr-1"></i> Bunny visiting Skunky\'s secret lab shelves...';
+
+            appendLog(`<span class="text-yellow-300">--- Round ${round}: Running to Skunky's Laboratory! ---</span>`);
+
+            setTimeout(() => {
+                assignNewWeapons();
+                phase = 'combat';
+                document.getElementById('game-phase-text').innerText = "Combat Arena Clash";
+                document.getElementById('turn-notice').innerHTML = '<i class="fa-solid fa-sword mr-1"></i> Your Turn to Attack!';
+                document.getElementById('turn-notice').className = "text-emerald-400 font-bold animate-pulse text-xs sm:text-sm";
+                document.getElementById('bunny-status-box').innerHTML = '<i class="fa-solid fa-shield mr-1"></i> Bunny is guarding and ready!';
+
+                setPlayerActionsEnabled(true);
+            }, 1000);
+        }
+
+        function assignNewWeapons() {
+            const monkeyTier = rollTier();
+            const bunnyTier = rollTier();
+
+            const monkeyBaseObj = getRandomItem(monkeyWeaponCatalog[monkeyTier.name]);
+            const bunnyBaseObj = getRandomItem(bunnyWeaponCatalog[bunnyTier.name]);
+
+            monkeyWeapon = { tier: monkeyTier, name: monkeyBaseObj.name, symbol: monkeyBaseObj.symbol, damage: Math.round(monkeyBaseObj.baseDmg * monkeyTier.multiplier) };
+            bunnyWeapon = { tier: bunnyTier, name: bunnyBaseObj.name, symbol: bunnyBaseObj.symbol, damage: Math.round(bunnyBaseObj.baseDmg * bunnyTier.multiplier) };
+
+            updateWeaponUI('monkey', monkeyWeapon);
+            updateWeaponUI('bunny', bunnyWeapon);
+        }
+
+        function swapMonkeyWeapon() {
+            if (phase !== 'combat') return;
+            
+            const monkeyTier = rollTier();
+            const monkeyBaseObj = getRandomItem(monkeyWeaponCatalog[monkeyTier.name]);
+            monkeyWeapon = { tier: monkeyTier, name: monkeyBaseObj.name, symbol: monkeyBaseObj.symbol, damage: Math.round(monkeyBaseObj.baseDmg * monkeyTier.multiplier) };
+
+            updateWeaponUI('monkey', monkeyWeapon);
+            appendLog(`🔄 Monkey swapped and looted <span class="${monkeyWeapon.tier.cssClass} font-bold">[${monkeyWeapon.tier.name}]</span> ${monkeyWeapon.name} (ATK: ${monkeyWeapon.damage})!`);
+            
+            const bunnyTier = rollTier();
+            const bunnyBaseObj = getRandomItem(bunnyWeaponCatalog[bunnyTier.name]);
+            bunnyWeapon = { tier: bunnyTier, name: bunnyBaseObj.name, symbol: bunnyBaseObj.symbol, damage: Math.round(bunnyBaseObj.baseDmg * bunnyTier.multiplier) };
+            updateWeaponUI('bunny', bunnyWeapon);
+            appendLog(`🔄 CPU Bunny also swapped gear to <span class="${bunnyWeapon.tier.cssClass} font-bold">[${bunnyWeapon.tier.name}]</span> ${bunnyWeapon.name}!`);
+
+            spawnParticles(monkeyX, canvas.height - 85, monkeyWeapon.tier.color, 15);
+        }
+
+        function updateWeaponUI(fighter, weapon) {
+            const badge = document.getElementById(`${fighter}-tier-badge`);
+            const label = document.getElementById(`${fighter}-weapon-label`);
+            const powerEl = document.getElementById(`${fighter}-weapon-power`);
+
+            badge.className = `px-2 py-0.5 rounded border text-xs font-bold bg-black/50 ${weapon.tier.cssClass}`;
+            badge.innerText = weapon.tier.name;
+            label.innerText = weapon.name;
+            powerEl.innerText = weapon.damage;
+        }
+
+        function setPlayerActionsEnabled(enabled) {
+            const container = document.getElementById('monkey-actions');
+            if (enabled) {
+                container.classList.remove('opacity-50', 'pointer-events-none');
+            } else {
+                container.classList.add('opacity-50', 'pointer-events-none');
+            }
+        }
+
+        function playerHeal() {
+            if (phase !== 'combat') return;
+            setPlayerActionsEnabled(false);
+
+            const healAmount = 40;
+            monkeyHP = Math.min(monkeyMaxHP, monkeyHP + healAmount);
+            updateHPBars();
+
+            appendLog(`💚 Monkey uses a healing capsule from Skunky's lab to recover <span class="text-emerald-400 font-bold">+${healAmount} HP</span>!`);
+            spawnParticles(monkeyX, canvas.height - 85, '#22c55e', 25);
+
+            document.getElementById('turn-notice').innerHTML = '<i class="fa-solid fa-robot mr-1"></i> Bunny Counter-Attacking...';
+            document.getElementById('turn-notice').className = "text-pink-400 font-bold animate-pulse text-xs sm:text-sm";
+            document.getElementById('bunny-status-box').innerHTML = '<i class="fa-solid fa-fire mr-1"></i> Bunny executing strike!';
+
+            setTimeout(() => {
+                cpuBunnyTurn();
+            }, 1000);
+        }
+
+        function playerAttack(type) {
+            if (phase !== 'combat') return;
+            setPlayerActionsEnabled(false);
+
+            let multiplier = 1.0;
+            let actionName = "Standard Strike";
+            if (type === 'heavy') { multiplier = 1.35; actionName = "Heavy Strike"; }
+            else if (type === 'special') { multiplier = 1.75; actionName = "Super Special Lab Blast"; }
+
+            let finalDamage = Math.round(monkeyWeapon.damage * multiplier * (0.85 + Math.random() * 0.3));
+            bunnyHP = Math.max(0, bunnyHP - finalDamage);
+            updateHPBars();
+
+            appendLog(`🐵 Monkey uses <span class="text-amber-400 font-bold">${actionName}</span> with ${monkeyWeapon.name}! Deals <span class="text-red-400 font-bold">-${finalDamage} HP</span> to Bunny.`);
+
+            animState = 'monkey_attack';
+            monkeyTargetX = canvas.width * 0.55;
+            spawnParticles(canvas.width * 0.65, canvas.height * 0.6, monkeyWeapon.tier.color, 25);
+
+            setTimeout(() => {
+                monkeyTargetX = canvas.width * 0.25;
+                animState = 'idle';
+
+                if (bunnyHP <= 0) {
+                    endGame("Monkey");
+                    return;
+                }
+
+                document.getElementById('turn-notice').innerHTML = '<i class="fa-solid fa-robot mr-1"></i> Bunny Counter-Attacking...';
+                document.getElementById('turn-notice').className = "text-pink-400 font-bold animate-pulse text-xs sm:text-sm";
+                document.getElementById('bunny-status-box').innerHTML = '<i class="fa-solid fa-fire mr-1"></i> Bunny executing counter-strike!';
+
+                setTimeout(() => {
+                    cpuBunnyTurn();
+                }, 1000);
+            }, 600);
+        }
+
+        function cpuBunnyTurn() {
+            // CPU AI: If HP is below 120 and chance allows, CPU heals (+40 HP), otherwise attacks
+            if (bunnyHP < 120 && Math.random() < 0.45) {
+                const healAmount = 40;
+                bunnyHP = Math.min(bunnyMaxHP, bunnyHP + healAmount);
+                updateHPBars();
+                appendLog(`💚 CPU Bunny uses a secret lab healing injector and restores <span class="text-emerald-400 font-bold">+${healAmount} HP</span>!`);
+                spawnParticles(bunnyX, canvas.height - 85, '#22c55e', 25);
+            } else {
+                const actions = ['normal', 'heavy', 'special'];
+                const cpuActionType = actions[Math.floor(Math.random() * actions.length)];
+                let multiplier = 1.0;
+                let actionName = "Quick Hop Strike";
+
+                if (cpuActionType === 'heavy') { multiplier = 1.35; actionName = "Fierce Thump"; }
+                else if (cpuActionType === 'special') { multiplier = 1.75; actionName = "Omega Skunky Beam"; }
+
+                let finalDamage = Math.round(bunnyWeapon.damage * multiplier * (0.85 + Math.random() * 0.3));
+                monkeyHP = Math.max(0, monkeyHP - finalDamage);
+                updateHPBars();
+
+                appendLog(`🐰 Bunny counters with <span class="text-pink-400 font-bold">${actionName}</span> using ${bunnyWeapon.name}! Deals <span class="text-red-400 font-bold">-${finalDamage} HP</span> to Monkey.`);
+
+                animState = 'bunny_attack';
+                bunnyTargetX = canvas.width * 0.45;
+                spawnParticles(canvas.width * 0.35, canvas.height * 0.6, bunnyWeapon.tier.color, 25);
+            }
+
+            setTimeout(() => {
+                bunnyTargetX = canvas.width * 0.75;
+                animState = 'idle';
+
+                if (monkeyHP <= 0) {
+                    endGame("Bunny");
+                    return;
+                }
+
+                round++;
+                setTimeout(() => {
+                    startNewRound();
+                }, 800);
+            }, 600);
+        }
+
+        function spawnParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particleEffects.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    radius: Math.random() * 5 + 2,
+                    color: color,
+                    life: 30
+                });
+            }
+        }
+
+        function updateHPBars() {
+            const monkeyPct = Math.round((monkeyHP / monkeyMaxHP) * 100);
+            const bunnyPct = Math.round((bunnyHP / bunnyMaxHP) * 100);
+
+            document.getElementById('monkey-hp-text').innerText = `${monkeyHP} / ${monkeyMaxHP}`;
+            document.getElementById('monkey-hp-bar').style.width = `${monkeyPct}%`;
+            document.getElementById('bunny-hp-text').innerText = `${bunnyHP} / ${bunnyMaxHP}`;
+            document.getElementById('bunny-hp-bar').style.width = `${bunnyPct}%`;
+
+            updateBarColor('monkey-hp-bar', monkeyPct);
+            updateBarColor('bunny-hp-bar', bunnyPct);
+        }
+
+        function updateBarColor(barId, pct) {
+            const bar = document.getElementById(barId);
+            bar.className = "h-full rounded-full transition-all duration-500 " + 
+                (pct > 50 ? "bg-emerald-500" : pct > 25 ? "bg-amber-500" : "bg-red-500 animate-pulse");
+        }
+
+        function appendLog(htmlMsg) {
+            const logBox = document.getElementById('battle-log');
+            const entry = document.createElement('div');
+            entry.className = "border-b border-white/5 pb-1";
+            entry.innerHTML = htmlMsg;
+            logBox.appendChild(entry);
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        function endGame(winner) {
+            phase = 'ended';
+            const modal = document.getElementById('custom-modal');
+            const titleEl = document.getElementById('modal-title');
+            const msgEl = document.getElementById('modal-message');
+            const iconEl = document.getElementById('modal-icon');
+
+            if (winner === "Monkey") {
+                iconEl.innerText = "🏆🐵";
+                titleEl.innerText = "Monkey Wins the Showdown!";
+                msgEl.innerText = `Monkey mastered Skunky's laboratory weapons and defeated Bunny after ${round} rounds!`;
+                appendLog(`<span class="text-yellow-400 font-bold">>>> Monkey is crowned the Ultimate Laboratory Champion! <<<</span>`);
+            } else {
+                iconEl.innerText = "🏆🐰";
+                titleEl.innerText = "CPU Bunny Wins!";
+                msgEl.innerText = `Bunny's laboratory weaponry overpowered Monkey in round ${round}.`;
+                appendLog(`<span class="text-pink-400 font-bold">>>> Bunny claims ultimate laboratory supremacy! <<<</span>`);
+            }
+            modal.classList.remove('hidden');
+        }
+
+        function closeModalAndReset() {
+            document.getElementById('custom-modal').classList.add('hidden');
+            resetGame();
+        }
+
+        // Canvas Game Loop & Renderer
+        function gameLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            monkeyX += (monkeyTargetX - monkeyX) * 0.15;
+            bunnyX += (bunnyTargetX - bunnyX) * 0.15;
+
+            ctx.fillStyle = "rgba(255, 255, 255, 0.03)";
+            ctx.fillRect(canvas.width * 0.45, 20, canvas.width * 0.1, canvas.height - 40);
+            
+            ctx.fillStyle = "rgba(168, 85, 247, 0.2)";
+            ctx.beginPath();
+            ctx.arc(canvas.width * 0.5, canvas.height * 0.3, 25, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = "rgba(99, 102, 241, 0.4)";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(30, canvas.height - 30);
+            ctx.lineTo(canvas.width - 30, canvas.height - 30);
+            ctx.stroke();
+
+            drawFighter(monkeyX, canvas.height - 85, '🐵', 'Monkey', monkeyWeapon ? monkeyWeapon.tier.color : '#f59e0b', monkeyWeapon ? monkeyWeapon.symbol : '🍌', monkeyHP, monkeyMaxHP);
+            drawFighter(bunnyX, canvas.height - 85, '🐰', 'Bunny', bunnyWeapon ? bunnyWeapon.tier.color : '#ec4899', bunnyWeapon ? bunnyWeapon.symbol : '🥕', bunnyHP, bunnyMaxHP);
+
+            for (let i = particleEffects.length - 1; i >= 0; i--) {
+                let p = particleEffects[i];
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life--;
+                if (p.life <= 0) {
+                    particleEffects.splice(i, 1);
+                }
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function drawFighter(x, y, emoji, name, tierColor, weaponSymbol, hp, maxHp) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            ctx.shadowColor = tierColor;
+            ctx.shadowBlur = 18;
+
+            ctx.fillStyle = "rgba(17, 24, 39, 0.9)";
+            ctx.beginPath();
+            ctx.arc(0, 0, 34, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = tierColor;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            ctx.shadowBlur = 0;
+
+            ctx.font = "30px sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(emoji, 0, -2);
+
+            ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+            ctx.beginPath();
+            ctx.arc(22, 18, 14, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = tierColor;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.font = "16px sans-serif";
+            ctx.fillText(weaponSymbol, 22, 17);
+
+            ctx.fillStyle = "#f3f4f6";
+            ctx.font = "bold 12px 'Fredoka', sans-serif";
+            ctx.fillText(name, 0, 50);
+
+            ctx.restore();
+        }
+    </script>
+</body>
+</html>
