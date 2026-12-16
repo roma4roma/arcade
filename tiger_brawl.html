@@ -1,0 +1,2799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tiger Brawl 3D</title>
+    <!-- Tailwind CSS for UI & HUD -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js for Realistic 3D Arena, Brawlers & Projectiles -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts: Fredoka & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b1120;
+            font-family: 'Inter', sans-serif;
+            touch-action: none;
+        }
+        h1, h2, .brawl-font {
+            font-family: 'Fredoka', sans-serif;
+        }
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .btn-brawl {
+            background: linear-gradient(180deg, #ffbe0b 0%, #fb8500 100%);
+            box-shadow: 0 6px 0 #9a3412, 0 12px 24px rgba(251, 133, 0, 0.45);
+            border: 3px solid #fef08a;
+            transition: all 0.1s ease;
+        }
+        .btn-brawl:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 #9a3412, 0 16px 28px rgba(251, 133, 0, 0.55);
+        }
+        .btn-brawl:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #9a3412;
+        }
+        .brawler-card {
+            transition: all 0.15s ease;
+        }
+        .brawler-card.selected {
+            transform: translateY(-3px) scale(1.02);
+            box-shadow: 0 0 0 3px #facc15, 0 10px 20px rgba(250, 204, 21, 0.35);
+        }
+        .stick-zone {
+            width: 112px;
+            height: 112px;
+            border-radius: 9999px;
+            background: rgba(15, 23, 42, 0.45);
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            backdrop-filter: blur(4px);
+            position: relative;
+        }
+        .stick-knob {
+            width: 48px;
+            height: 48px;
+            border-radius: 9999px;
+            border: 2px solid #ffffff;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+        @keyframes brawlPop {
+            0% { transform: scale(0.4) rotate(-5deg); opacity: 0; }
+            65% { transform: scale(1.12) rotate(2deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+        .animate-brawl {
+            animation: brawlPop 0.38s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+    </style>
+</head>
+<body class="relative text-white">
+
+    <!-- 3D WebGL Arena Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top Brawl HUD -->
+    <div id="hud-top" class="hidden fixed top-3 inset-x-3 sm:inset-x-6 flex items-center justify-between pointer-events-none z-20">
+        <!-- Gem Counter, Power Cubes & Brawler Status -->
+        <div class="flex items-center gap-2.5 sm:gap-4 bg-slate-950/85 border-2 border-purple-500/50 backdrop-blur-md px-3.5 sm:px-5 py-2 rounded-2xl shadow-2xl pointer-events-auto">
+            <div class="flex items-center gap-1.5">
+                <span class="text-xl sm:text-2xl">💎</span>
+                <div class="leading-tight">
+                    <div class="text-[10px] uppercase tracking-wider text-fuchsia-300 font-bold">Gems (10 to Win)</div>
+                    <div class="text-lg sm:text-2xl font-black text-white"><span id="hud-gems">0</span> / 10</div>
+                </div>
+            </div>
+
+            <div class="h-8 w-px bg-slate-700"></div>
+
+            <div class="flex items-center gap-1.5">
+                <span class="text-xl">⚡</span>
+                <div class="leading-tight">
+                    <div class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">Power Cubes</div>
+                    <div id="hud-cubes" class="text-lg sm:text-xl font-black text-emerald-300">0</div>
+                </div>
+            </div>
+
+            <div class="h-8 w-px bg-slate-700 hidden sm:block"></div>
+
+            <div class="hidden sm:flex items-center gap-1.5">
+                <span class="text-xl">🏆</span>
+                <div class="leading-tight">
+                    <div class="text-[10px] uppercase tracking-wider text-amber-300 font-bold">KOs</div>
+                    <div id="hud-kos" class="text-lg sm:text-xl font-black text-amber-300">0</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Controls: Music & Switch Brawler -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-music" type="button" class="bg-slate-900/85 hover:bg-slate-800 text-white border border-slate-700 rounded-xl p-2.5 sm:p-3 shadow-lg transition flex items-center gap-1.5 text-xs sm:text-sm font-semibold">
+                <span id="music-icon">🎵</span>
+                <span class="hidden sm:inline" id="music-label">Music: ON</span>
+            </button>
+            <button id="btn-switch-brawler" type="button" class="bg-amber-500 hover:bg-amber-400 text-slate-950 border border-amber-200 rounded-xl px-3 py-2.5 sm:py-3 shadow-lg transition flex items-center gap-1 text-xs sm:text-sm font-extrabold">
+                <span>🐯</span>
+                <span>Brawlers</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Bottom-Center Player Health, Triple Ammo Bars & Super Meter -->
+    <div id="hud-bottom-bars" class="hidden fixed bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 pointer-events-none z-20 w-[230px] sm:w-[270px]">
+        <div class="w-full bg-slate-950/85 border border-slate-700 rounded-full px-3 py-1 flex items-center justify-between text-xs font-extrabold shadow-lg">
+            <span id="hud-brawler-name" class="text-amber-300">BLAZE TIGER</span>
+            <span id="hud-hp-text" class="text-emerald-400">4000 / 4000</span>
+        </div>
+        <div class="w-full h-3.5 bg-slate-900 rounded-full overflow-hidden border-2 border-slate-700 shadow">
+            <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-emerald-500 to-lime-400 transition-all duration-100" style="width: 100%;"></div>
+        </div>
+        <!-- 3 Brawl Stars Style Ammo Reload Slots -->
+        <div class="grid grid-cols-3 gap-1.5 w-full">
+            <div class="h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700">
+                <div id="ammo-slot-0" class="h-full bg-orange-400 transition-all duration-75" style="width: 100%;"></div>
+            </div>
+            <div class="h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700">
+                <div id="ammo-slot-1" class="h-full bg-orange-400 transition-all duration-75" style="width: 100%;"></div>
+            </div>
+            <div class="h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700">
+                <div id="ammo-slot-2" class="h-full bg-orange-400 transition-all duration-75" style="width: 100%;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Dual-Stick Mobile / Touch Controls -->
+    <div id="touch-controls" class="hidden fixed bottom-4 inset-x-4 flex justify-between items-end pointer-events-none z-20 sm:px-6">
+        <div id="move-stick-zone" class="stick-zone pointer-events-auto">
+            <div id="move-stick-knob" class="stick-knob bg-gradient-to-br from-sky-400 to-blue-600"></div>
+        </div>
+
+        <div class="flex items-end gap-3 pointer-events-auto">
+            <button id="btn-super" type="button" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-slate-800/90 border-4 border-slate-600 text-slate-400 font-extrabold text-xs shadow-2xl transition flex flex-col items-center justify-center">
+                <span class="text-xl sm:text-2xl leading-none">⚡</span>
+                <span id="super-btn-text" class="mt-0.5 text-[10px] sm:text-xs">0%</span>
+            </button>
+
+            <div id="aim-stick-zone" class="stick-zone pointer-events-auto" style="border-color: rgba(251, 146, 60, 0.7);">
+                <div id="aim-stick-knob" class="stick-knob bg-gradient-to-br from-amber-400 to-red-600 flex items-center justify-center text-sm font-black">
+                    🔥
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Dynamic Event Callout Banner -->
+    <div id="event-banner" class="hidden fixed top-20 inset-x-4 flex items-center justify-center pointer-events-none z-30">
+        <div class="bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 px-6 py-3 rounded-3xl border-4 border-white shadow-2xl text-center animate-brawl">
+            <div id="banner-title" class="brawl-font text-2xl sm:text-4xl font-extrabold text-white drop-shadow-lg">BRAWL! 🐯🔥</div>
+            <div id="banner-subtitle" class="text-xs sm:text-sm font-bold text-slate-950 mt-0.5">COLLECT 10 GEMS FROM THE MINE!</div>
+        </div>
+    </div>
+
+    <!-- Brawler Character Selection Lobby Modal (16 Brawlers) -->
+    <div id="lobby-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center z-40 p-3 sm:p-4 overflow-y-auto">
+        <div class="max-w-5xl w-full bg-gradient-to-b from-indigo-950 to-slate-900 border-4 border-amber-400 rounded-3xl p-4 sm:p-6 text-center shadow-2xl my-auto">
+            <div class="inline-block bg-amber-400 text-slate-950 font-extrabold text-xs uppercase tracking-widest px-3 py-1 rounded-full mb-1.5">
+                CHOOSE FROM 16 HERO, ANIMAL, CAT, DRAGON, GHOST &amp; GOD BRAWLERS
+            </div>
+            <h1 class="brawl-font text-3xl sm:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400 mb-1">
+                TIGER BRAWL 3D
+            </h1>
+            <p class="text-slate-300 text-xs sm:text-sm mb-4">
+                Smash crates for Power Cubes, hide in bushes, defeat harder rival Brawlers, and hold <strong>10 Gems</strong> to win!
+            </p>
+
+            <!-- 17 Distinct Animal, Dragon, Cat, Human & Player-Exclusive God/Ghost Brawlers Grid -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 mb-4 text-left max-h-[54vh] overflow-y-auto pr-1">
+                <!-- 1. Blaze Tiger -->
+                <button id="select-blaze" type="button" class="brawler-card selected bg-slate-800/90 border-2 border-orange-500 rounded-2xl p-3 hover:bg-slate-800 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🐯</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-orange-500 text-slate-950 px-1.5 py-0.5 rounded-full">FIGHTER</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-orange-400">BLAZE TIGER</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">Fires 3 blazing fireballs in a fast spread.</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-emerald-400 font-bold">❤️ 4000 • ⚔️ 3x 480</div>
+                        <div class="text-amber-300 font-bold">⚡ Inferno Nova</div>
+                    </div>
+                </button>
+
+                <!-- 2. Frost Tiger -->
+                <button id="select-frost" type="button" class="brawler-card bg-slate-800/85 border-2 border-slate-700 rounded-2xl p-3 hover:border-cyan-400 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🐅</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-cyan-400 text-slate-950 px-1.5 py-0.5 rounded-full">SNIPER</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-cyan-300">FROST TIGER</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">Long-range high-velocity ice spear shots.</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-emerald-400 font-bold">❤️ 3200 • ⚔️ 1350</div>
+                        <div class="text-cyan-300 font-bold">⚡ Glacial Beam</div>
+                    </div>
+                </button>
+
+                <!-- 3. Titan Tiger -->
+                <button id="select-titan" type="button" class="brawler-card bg-slate-800/85 border-2 border-slate-700 rounded-2xl p-3 hover:border-rose-500 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🦁</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-rose-500 text-white px-1.5 py-0.5 rounded-full">TANK</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-rose-400">TITAN TIGER</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">Heavy tank blasting 5 close-range shockwaves.</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-emerald-400 font-bold">❤️ 6200 • ⚔️ 5x 420</div>
+                        <div class="text-rose-400 font-bold">⚡ Seismic Leap</div>
+                    </div>
+                </button>
+
+                <!-- 4. Shadow Cat -->
+                <button id="select-cat" type="button" class="brawler-card bg-slate-800/85 border-2 border-slate-700 rounded-2xl p-3 hover:border-purple-400 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🐱</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-purple-500 text-white px-1.5 py-0.5 rounded-full">ASSASSIN</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-purple-300">SHADOW CAT</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">Ultra-fast feline slicing twin star claws.</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-emerald-400 font-bold">❤️ 3400 • ⚔️ 2x 660</div>
+                        <div class="text-purple-300 font-bold">⚡ Shadow Pounce</div>
+                    </div>
+                </button>
+
+                <!-- 5. Splash Dolphin -->
+                <button id="select-dolphin" type="button" class="brawler-card bg-slate-800/85 border-2 border-slate-700 rounded-2xl p-3 hover:border-sky-400 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🐬</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-sky-400 text-slate-950 px-1.5 py-0.5 rounded-full">CONTROLLER</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-sky-300">SPLASH DOLPHIN</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">Launches triple hydro sonic water rings.</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-emerald-400 font-bold">❤️ 3900 • ⚔️ 3x 460</div>
+                        <div class="text-sky-300 font-bold">⚡ Tidal Wave</div>
+                    </div>
+                </button>
+
+                <!-- 6. Viper Snake -->
+                <button id="select-snake" type="button" class="brawler-card bg-slate-800/85 border-2 border-slate-700 rounded-2xl p-3 hover:border-lime-400 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🐍</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-lime-400 text-slate-950 px-1.5 py-0.5 rounded-full">VENOM</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-lime-300">VIPER SNAKE</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">Cobra spitting rapid twin venom fangs.</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-emerald-400 font-bold">❤️ 3300 • ⚔️ 2x 620</div>
+                        <div class="text-lime-300 font-bold">⚡ Venom Barrage</div>
+                    </div>
+                </button>
+
+                <!-- 7. Chill Capybara -->
+                <button id="select-capybara" type="button" class="brawler-card bg-slate-800/85 border-2 border-slate-700 rounded-2xl p-3 hover:border-amber-400 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🦫</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded-full">SUPPORT</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-amber-300">CHILL CAPYBARA</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">Sturdy capybara throwing golden yuzu citrus orbs.</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-emerald-400 font-bold">❤️ 5200 • ⚔️ 2x 540</div>
+                        <div class="text-amber-300 font-bold">⚡ Yuzu Spa Heal</div>
+                    </div>
+                </button>
+
+                <!-- 8. Bandit Raccoon -->
+                <button id="select-raccoon" type="button" class="brawler-card bg-slate-800/85 border-2 border-slate-700 rounded-2xl p-3 hover:border-teal-400 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🦝</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-teal-400 text-slate-950 px-1.5 py-0.5 rounded-full">TRICKSTER</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-teal-300">BANDIT RACCOON</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">Masked trickster firing 4-way scrap bursts.</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-emerald-400 font-bold">❤️ 3800 • ⚔️ 4x 360</div>
+                        <div class="text-teal-300 font-bold">⚡ Mega Trash Bomb</div>
+                    </div>
+                </button>
+
+                <!-- 9. Brawl Ace (Person) -->
+                <button id="select-person" type="button" class="brawler-card bg-slate-800/85 border-2 border-slate-700 rounded-2xl p-3 hover:border-blue-400 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🧑</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-blue-500 text-white px-1.5 py-0.5 rounded-full">HERO</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-blue-300">BRAWL ACE</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">Agile human champion firing twin turbo bolts.</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-emerald-400 font-bold">❤️ 3700 • ⚔️ 2x 640</div>
+                        <div class="text-blue-300 font-bold">⚡ Hyper Star Volley</div>
+                    </div>
+                </button>
+
+                <!-- 10. Royal Knight -->
+                <button id="select-knight" type="button" class="brawler-card bg-slate-800/85 border-2 border-slate-700 rounded-2xl p-3 hover:border-indigo-400 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🛡️</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-indigo-500 text-white px-1.5 py-0.5 rounded-full">PALADIN</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-indigo-300">ROYAL KNIGHT</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">Armored knight launching wide sword waves.</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-emerald-400 font-bold">❤️ 6000 • ⚔️ 3x 490</div>
+                        <div class="text-indigo-300 font-bold">⚡ Excalibur Charge</div>
+                    </div>
+                </button>
+
+                <!-- 11. Titan Dragon (7000 HP) -->
+                <button id="select-titandragon" type="button" class="brawler-card bg-slate-800/85 border-2 border-slate-700 rounded-2xl p-3 hover:border-red-500 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🐉</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-red-600 text-white px-1.5 py-0.5 rounded-full">COLOSSUS</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-red-400">TITAN DRAGON</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">Massive winged dragon breathing 5 magma blasts.</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-emerald-400 font-bold">❤️ 7000 • ⚔️ 5x 420</div>
+                        <div class="text-red-400 font-bold">⚡ Dragon Inferno</div>
+                    </div>
+                </button>
+
+                <!-- 12. Mini Dragon (100 HP - ULTRA PRO HYPER HACKS) -->
+                <button id="select-minidragon" type="button" class="brawler-card bg-slate-800/85 border-2 border-slate-700 rounded-2xl p-3 hover:border-emerald-400 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🐲</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-gradient-to-r from-emerald-400 to-amber-300 text-slate-950 px-1.5 py-0.5 rounded-full">HYPER PRO</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-emerald-300">MINI DRAGON</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">100 HP Ultra-Pro Hyper Weapon with instant reload & mega damage!</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-rose-400 font-bold">❤️ 100 • ⚔️ 7x 2500</div>
+                        <div class="text-amber-300 font-bold">⚡ Hyper God-Mode Nova</div>
+                    </div>
+                </button>
+
+                <!-- 13. Nyanko (냥코 from 냥코 대전쟁 - 20,000 HP, Superfast & Giant Hammer) -->
+                <button id="select-nyanko" type="button" class="brawler-card bg-slate-800/85 border-2 border-slate-700 rounded-2xl p-3 hover:border-amber-300 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🐱🔨</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-gradient-to-r from-white to-amber-300 text-slate-950 px-1.5 py-0.5 rounded-full">냥코 대전쟁</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-white">냥코 (NYANKO)</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">Superfast Battle Cat wielding a giant war hammer with 20,000 HP!</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-amber-300 font-bold">❤️ 20000 • ⚔️ 9x 1200</div>
+                        <div class="text-rose-400 font-bold">⚡ Cat God Hammer</div>
+                    </div>
+                </button>
+
+                <!-- 14. Omni Emperor Tiger (20,000 HP, Faster than 냥코, Giant Golden Claws) -->
+                <button id="select-omnitiger" type="button" class="brawler-card bg-slate-800/85 border-2 border-amber-400/70 rounded-2xl p-3 hover:border-amber-300 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🐯⚔️</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-gradient-to-r from-amber-300 via-orange-400 to-rose-500 text-slate-950 px-1.5 py-0.5 rounded-full">GOD TIER</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-amber-300">OMNI TIGER</div>
+                        <p class="text-[11px] text-slate-300 mt-0.5 leading-tight">Faster than 냥코 with 20,000 HP and massive razor claws!</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] space-y-0.5">
+                        <div class="text-amber-300 font-bold">❤️ 20000 • ⚔️ 11x 5000</div>
+                        <div class="text-rose-400 font-bold">⚡ Omni Claw Storm</div>
+                    </div>
+                </button>
+
+                <!-- 15. GOD TIGER (PLAYER EXCLUSIVE - NOBODY ELSE CAN USE IT) -->
+                <button id="select-godtiger" type="button" class="brawler-card bg-gradient-to-b from-amber-950/90 to-slate-900 border-2 border-yellow-300 rounded-2xl p-3 hover:border-white flex flex-col justify-between shadow-lg shadow-amber-500/20">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">👑🐯</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-gradient-to-r from-yellow-200 via-amber-400 to-rose-500 text-slate-950 px-1.5 py-0.5 rounded-full">🔒 YOU ONLY</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-yellow-300">GOD TIGER</div>
+                        <p class="text-[11px] text-amber-100 mt-0.5 leading-tight">100% Exclusive to YOU! AI bots are blocked from using God Tiger!</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-amber-500/40 text-[10px] space-y-0.5">
+                        <div class="text-yellow-300 font-bold">❤️ ∞ GOD HP • ⚔️ 15x 25000</div>
+                        <div class="text-rose-300 font-bold">⚡ Divine Tiger Wipeout</div>
+                    </div>
+                </button>
+
+                <!-- 16. PHANTOM GHOST (PLAYER EXCLUSIVE - WALL-PIERCING SHOTS & GOD SPEED) -->
+                <button id="select-ghost" type="button" class="brawler-card bg-gradient-to-b from-cyan-950/90 to-slate-900 border-2 border-cyan-300 rounded-2xl p-3 hover:border-white flex flex-col justify-between shadow-lg shadow-cyan-500/20">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">👻</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-gradient-to-r from-cyan-200 via-teal-300 to-purple-400 text-slate-950 px-1.5 py-0.5 rounded-full">🔒 YOU ONLY</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-cyan-200">PHANTOM GHOST</div>
+                        <p class="text-[11px] text-cyan-100 mt-0.5 leading-tight">Only for YOU! God Tiger speed, ∞ HP &amp; spectral shots pass right through walls!</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-cyan-500/40 text-[10px] space-y-0.5">
+                        <div class="text-cyan-200 font-bold">❤️ ∞ HP • 🧱 Wall-Piercing</div>
+                        <div class="text-purple-300 font-bold">⚡ Spectral Wall-Phase Storm</div>
+                    </div>
+                </button>
+
+                <!-- 17. HYDRA (Multi-Ball & Long Range Beast) -->
+                <button id="select-hydra" type="button" class="brawler-card bg-gradient-to-b from-emerald-950/90 to-slate-900 border-2 border-lime-400 rounded-2xl p-3 hover:border-white flex flex-col justify-between shadow-lg shadow-lime-500/20">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-2xl sm:text-3xl">🐍🐉</span>
+                            <span class="text-[9px] font-extrabold uppercase bg-gradient-to-r from-lime-300 to-emerald-400 text-slate-950 px-1.5 py-0.5 rounded-full">MULTI-BALL</span>
+                        </div>
+                        <div class="brawl-font text-base sm:text-lg font-extrabold text-lime-300">HYDRA</div>
+                        <p class="text-[11px] text-lime-100 mt-0.5 leading-tight">3-headed serpent firing a 12-ball long-range plasma barrage!</p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-lime-500/40 text-[10px] space-y-0.5">
+                        <div class="text-emerald-300 font-bold">❤️ 6800 • ⚔️ 12x 650 (Long Range)</div>
+                        <div class="text-amber-300 font-bold">⚡ 40-Ball Hydra Storm</div>
+                    </div>
+                </button>
+            </div>
+
+            <!-- Controls Quick Bar -->
+            <div class="bg-slate-900/90 border border-slate-700 rounded-2xl px-4 py-2.5 text-xs text-slate-300 flex flex-wrap items-center justify-center gap-4 mb-4">
+                <span>🕹️ Move: <strong class="text-white">WASD / Arrows / Left Stick</strong></span>
+                <span>🔥 Attack: <strong class="text-orange-400">Left Click / Right Stick</strong></span>
+                <span>⚡ Super: <strong class="text-amber-300">SPACE / E / Super Button</strong></span>
+            </div>
+
+            <!-- Launch Brawl Button -->
+            <button id="btn-play" type="button" class="btn-brawl w-full py-4 rounded-2xl font-black text-xl sm:text-2xl text-slate-950 tracking-wide cursor-pointer">
+                💥 BRAWL!
+            </button>
+        </div>
+    </div>
+
+    <!-- Match Over / Victory Modal -->
+    <div id="gameover-modal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center z-40 p-4">
+        <div class="max-w-md w-full bg-slate-900 border-4 border-amber-400 rounded-3xl p-6 sm:p-8 text-center shadow-2xl">
+            <div id="end-emoji" class="text-6xl mb-3">🏆🐯</div>
+            <h2 id="end-title" class="brawl-font text-3xl sm:text-4xl font-extrabold text-amber-300 mb-2">VICTORY!</h2>
+            <p id="end-summary" class="text-slate-300 text-base mb-6">You collected 10 Gems and dominated the arena!</p>
+            <div class="flex flex-col gap-3">
+                <button id="btn-play-again" type="button" class="btn-brawl w-full py-3.5 rounded-2xl font-black text-lg text-slate-950 cursor-pointer">
+                    🔄 PLAY AGAIN
+                </button>
+                <button id="btn-change-brawler-end" type="button" class="w-full py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-sm text-amber-300 cursor-pointer">
+                    🐯 Choose Another Brawler
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. PROCEDURAL BRAWL ARCADE SYNTH & SFX
+        // ==========================================
+        class BrawlAudioEngine {
+            constructor() {
+                this.ctx = null;
+                this.isPlaying = false;
+                this.isMuted = false;
+                this.step = 0;
+                this.timerID = null;
+                this.tempo = 138;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            startMusic() {
+                this.init();
+                if (this.isPlaying) return;
+                this.isPlaying = true;
+                const stepMs = (60 / this.tempo / 4) * 1000;
+                this.timerID = setInterval(() => {
+                    if (!this.isMuted && this.ctx) {
+                        this.playStep(this.step);
+                    }
+                    this.step = (this.step + 1) % 32;
+                }, stepMs);
+            }
+
+            toggleMute() {
+                this.isMuted = !this.isMuted;
+                return !this.isMuted;
+            }
+
+            playStep(s) {
+                const now = this.ctx.currentTime;
+                if (s % 4 === 0) this.triggerDrum(now, 150, 38, 0.25);
+                if (s % 8 === 4) this.triggerNoise(now, 0.12, 1000, 0.15);
+                if (s % 2 === 1) this.triggerNoise(now, 0.04, 6000, 0.05);
+
+                const lead = [
+                    329.63, 0, 392.00, 493.88, 659.25, 0, 587.33, 493.88,
+                    392.00, 0, 329.63, 392.00, 440.00, 0, 493.88, 0,
+                    329.63, 0, 392.00, 493.88, 783.99, 0, 659.25, 587.33,
+                    493.88, 587.33, 659.25, 493.88, 392.00, 0, 329.63, 0
+                ];
+                if (lead[s] > 0) this.triggerLead(now, lead[s], 0.15);
+
+                const bass = [
+                    82.41, 82.41, 0, 98.00, 123.47, 0, 110.00, 98.00,
+                    82.41, 82.41, 0, 98.00, 110.00, 0, 123.47, 0
+                ];
+                if (bass[s % 16] > 0) this.triggerBass(now, bass[s % 16], 0.14);
+            }
+
+            triggerDrum(t, f1, f2, vol) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(f1, t);
+                osc.frequency.exponentialRampToValueAtTime(f2, t + 0.12);
+                gain.gain.setValueAtTime(vol, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.14);
+            }
+
+            triggerNoise(t, dur, freq, vol) {
+                const len = this.ctx.sampleRate * dur;
+                const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+                const src = this.ctx.createBufferSource();
+                src.buffer = buf;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'highpass';
+                filter.frequency.value = freq;
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(vol, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+                src.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                src.start(t);
+            }
+
+            triggerLead(t, freq, dur) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(freq, t);
+                gain.gain.setValueAtTime(0.06, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + dur);
+            }
+
+            triggerBass(t, freq, dur) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, t);
+                gain.gain.setValueAtTime(0.18, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + dur);
+            }
+
+            playShoot(isSuper = false) {
+                if (this.isMuted || !this.ctx) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = isSuper ? 'sawtooth' : 'triangle';
+                osc.frequency.setValueAtTime(isSuper ? 640 : 420, t);
+                osc.frequency.exponentialRampToValueAtTime(95, t + (isSuper ? 0.28 : 0.14));
+                gain.gain.setValueAtTime(isSuper ? 0.28 : 0.18, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + (isSuper ? 0.30 : 0.15));
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + (isSuper ? 0.30 : 0.15));
+            }
+
+            playGemPickup() {
+                if (this.isMuted || !this.ctx) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, t);
+                osc.frequency.setValueAtTime(1318.51, t + 0.06);
+                gain.gain.setValueAtTime(0.2, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.18);
+            }
+
+            playRoar() {
+                if (this.isMuted || !this.ctx) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const lfo = this.ctx.createOscillator();
+                const lfoGain = this.ctx.createGain();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, t);
+                osc.frequency.linearRampToValueAtTime(195, t + 0.15);
+                osc.frequency.exponentialRampToValueAtTime(60, t + 0.75);
+
+                lfo.frequency.value = 28;
+                lfoGain.gain.value = 18;
+                lfo.connect(lfoGain);
+                lfoGain.connect(osc.frequency);
+
+                gain.gain.setValueAtTime(0.01, t);
+                gain.gain.linearRampToValueAtTime(0.24, t + 0.1);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                lfo.start(t);
+                osc.stop(t + 0.8);
+                lfo.stop(t + 0.8);
+            }
+        }
+
+        const audio = new BrawlAudioEngine();
+
+        // ==========================================
+        // 2. PROCEDURAL REALISTIC TEXTURES & 3D ARENA
+        // ==========================================
+        function createGroundTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#3f2e21';
+            ctx.fillRect(0, 0, 512, 512);
+
+            for (let i = 0; i < 6500; i++) {
+                const x = Math.random() * 512;
+                const y = Math.random() * 512;
+                const sz = 1 + Math.random() * 3;
+                ctx.fillStyle = Math.random() > 0.5 ? 'rgba(28, 25, 23, 0.32)' : 'rgba(120, 85, 58, 0.25)';
+                ctx.fillRect(x, y, sz, sz);
+            }
+            for (let i = 0; i < 240; i++) {
+                ctx.fillStyle = 'rgba(22, 101, 52, 0.35)';
+                ctx.beginPath();
+                ctx.arc(Math.random() * 512, Math.random() * 512, 3 + Math.random() * 6, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(14, 14);
+            tex.anisotropy = 8;
+            return tex;
+        }
+
+        function createStoneWallTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(0, 0, 256, 256);
+
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 4;
+            for (let row = 0; row < 4; row++) {
+                const y = row * 64;
+                ctx.strokeRect(0, y, 256, 64);
+                const offset = (row % 2) * 64;
+                for (let col = 0; col < 3; col++) {
+                    ctx.strokeRect(col * 128 - offset, y, 128, 64);
+                }
+            }
+            for (let i = 0; i < 1800; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.12)';
+                ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createWoodCrateTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#92400e';
+            ctx.fillRect(0, 0, 256, 256);
+
+            ctx.fillStyle = '#78350f';
+            for (let i = 0; i < 256; i += 32) {
+                ctx.fillRect(0, i, 256, 4);
+            }
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 18;
+            ctx.strokeRect(9, 9, 238, 238);
+
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath();
+            ctx.arc(128, 128, 34, 0, Math.PI * 2);
+            ctx.fill();
+
+            return new THREE.CanvasTexture(c);
+        }
+
+        const canvas = document.getElementById('game-canvas');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.1;
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0c1914);
+        scene.fog = new THREE.FogExp2(0x0c1914, 0.0085);
+
+        const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 250);
+
+        const hemiLight = new THREE.HemisphereLight(0xfef3c7, 0x14532d, 0.9);
+        scene.add(hemiLight);
+
+        const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+        sunLight.position.set(28, 48, 24);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        const sd = 42;
+        sunLight.shadow.camera.left = -sd;
+        sunLight.shadow.camera.right = sd;
+        sunLight.shadow.camera.top = sd;
+        sunLight.shadow.camera.bottom = -sd;
+        scene.add(sunLight);
+
+        const ARENA_HALF = 32;
+        let obstacles = [];
+        let bushes = [];
+        let crates = [];
+        let gemMineCrystal = null;
+
+        const groundTex = createGroundTexture();
+        const stoneTex = createStoneWallTexture();
+        const crateTex = createWoodCrateTexture();
+
+        function buildBrawlArena() {
+            const floor = new THREE.Mesh(
+                new THREE.PlaneGeometry(ARENA_HALF * 2, ARENA_HALF * 2),
+                new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.92, metalness: 0.05 })
+            );
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            const mineRing = new THREE.Mesh(
+                new THREE.RingGeometry(2.4, 3.3, 32),
+                new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x581c87, side: THREE.DoubleSide })
+            );
+            mineRing.rotation.x = -Math.PI / 2;
+            mineRing.position.y = 0.03;
+            scene.add(mineRing);
+
+            gemMineCrystal = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.95, 0),
+                new THREE.MeshStandardMaterial({ color: 0xe879f9, emissive: 0x86198f, roughness: 0.2, metalness: 0.3 })
+            );
+            gemMineCrystal.position.set(0, 1.4, 0);
+            gemMineCrystal.castShadow = true;
+            scene.add(gemMineCrystal);
+
+            const borderMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.8 });
+            const wallSpecs = [
+                [0, -ARENA_HALF - 1, ARENA_HALF * 2 + 4, 3.6, 2],
+                [0, ARENA_HALF + 1, ARENA_HALF * 2 + 4, 3.6, 2],
+                [-ARENA_HALF - 1, 0, 2, 3.6, ARENA_HALF * 2],
+                [ARENA_HALF + 1, 0, 2, 3.6, ARENA_HALF * 2]
+            ];
+            wallSpecs.forEach(([x, z, w, h, d]) => {
+                const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), borderMat);
+                m.position.set(x, h / 2, z);
+                m.castShadow = true;
+                m.receiveShadow = true;
+                scene.add(m);
+            });
+
+            const interiorWalls = [
+                [-11, -10, 6.5, 2.6],
+                [11, -10, 6.5, 2.6],
+                [-11, 10, 6.5, 2.6],
+                [11, 10, 6.5, 2.6],
+                [-19, 0, 2.6, 7.5],
+                [19, 0, 2.6, 7.5],
+                [0, -18, 7.5, 2.6],
+                [0, 18, 7.5, 2.6]
+            ];
+            const mossTopMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 });
+            interiorWalls.forEach(([x, z, w, d]) => {
+                const wallGroup = new THREE.Group();
+                const block = new THREE.Mesh(new THREE.BoxGeometry(w, 2.4, d), borderMat);
+                block.position.y = 1.2;
+                block.castShadow = true;
+                block.receiveShadow = true;
+                wallGroup.add(block);
+
+                const mossCap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.25, d + 0.1), mossTopMat);
+                mossCap.position.y = 2.45;
+                wallGroup.add(mossCap);
+
+                wallGroup.position.set(x, 0, z);
+                scene.add(wallGroup);
+                obstacles.push({ x, z, halfW: w / 2, halfD: d / 2 });
+            });
+
+            const bushMat1 = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.78 });
+            const bushMat2 = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.82 });
+            const bushCoords = [
+                [-5, -5], [-7, -5], [-5, -7],
+                [5, -5],  [7, -5],  [5, -7],
+                [-5, 5],  [-7, 5],  [-5, 7],
+                [5, 5],   [7, 5],   [5, 7],
+                [-23, -15], [-23, -17], [23, -15], [23, -17],
+                [-23, 15],  [-23, 17],  [23, 15],  [23, 17]
+            ];
+            bushCoords.forEach(([bx, bz]) => {
+                const bushGroup = new THREE.Group();
+                const mainClump = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 1), bushMat1);
+                mainClump.position.y = 0.75;
+                mainClump.castShadow = true;
+                bushGroup.add(mainClump);
+
+                const subClump = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 1), bushMat2);
+                subClump.position.set(0.45, 0.55, 0.35);
+                bushGroup.add(subClump);
+
+                bushGroup.position.set(bx, 0, bz);
+                scene.add(bushGroup);
+                bushes.push({ x: bx, z: bz, radius: 1.55 });
+            });
+        }
+        buildBrawlArena();
+
+        // ==========================================
+        // 3. 12 PLAYABLE BRAWLERS (ANIMALS, DRAGONS & HUMANS)
+        // ==========================================
+        const BRAWLER_ARCHETYPES = {
+            BLAZE: {
+                id: 'BLAZE',
+                species: 'TIGER',
+                name: 'BLAZE TIGER',
+                icon: '🐯',
+                furColor: 0xff7b00,
+                outfitColor: 0xdc2626,
+                accentColor: 0xfacc15,
+                projColor: 0xff6b00,
+                maxHp: 4000,
+                speed: 14.5,
+                reloadTime: 1.15,
+                pellets: 3,
+                spread: 0.24,
+                damage: 480,
+                projSpeed: 28,
+                projRange: 14.5,
+                superName: 'Inferno Nova'
+            },
+            FROST: {
+                id: 'FROST',
+                species: 'TIGER',
+                name: 'FROST TIGER',
+                icon: '🐅',
+                furColor: 0xf8fafc,
+                outfitColor: 0x0284c7,
+                accentColor: 0x38bdf8,
+                projColor: 0x38bdf8,
+                maxHp: 3200,
+                speed: 15.2,
+                reloadTime: 1.35,
+                pellets: 1,
+                spread: 0,
+                damage: 1350,
+                projSpeed: 38,
+                projRange: 21.0,
+                superName: 'Glacial Beam'
+            },
+            TITAN: {
+                id: 'TITAN',
+                species: 'TIGER',
+                name: 'TITAN TIGER',
+                icon: '🦁',
+                furColor: 0xd97706,
+                outfitColor: 0x7c3aed,
+                accentColor: 0xf43f5e,
+                projColor: 0xf43f5e,
+                maxHp: 6200,
+                speed: 13.0,
+                reloadTime: 1.25,
+                pellets: 5,
+                spread: 0.45,
+                damage: 420,
+                projSpeed: 25,
+                projRange: 10.5,
+                superName: 'Seismic Leap'
+            },
+            CAT: {
+                id: 'CAT',
+                species: 'CAT',
+                name: 'SHADOW CAT',
+                icon: '🐱',
+                furColor: 0x1e293b,
+                outfitColor: 0x6d28d9,
+                accentColor: 0xe879f9,
+                projColor: 0xc084fc,
+                maxHp: 3400,
+                speed: 17.5,
+                reloadTime: 0.92,
+                pellets: 2,
+                spread: 0.14,
+                damage: 660,
+                projSpeed: 32,
+                projRange: 13.0,
+                superName: 'Shadow Pounce'
+            },
+            DOLPHIN: {
+                id: 'DOLPHIN',
+                species: 'DOLPHIN',
+                name: 'SPLASH DOLPHIN',
+                icon: '🐬',
+                furColor: 0x0ea5e9,
+                outfitColor: 0x0369a1,
+                accentColor: 0x7dd3fc,
+                projColor: 0x38bdf8,
+                maxHp: 3900,
+                speed: 15.6,
+                reloadTime: 1.15,
+                pellets: 3,
+                spread: 0.28,
+                damage: 460,
+                projSpeed: 29,
+                projRange: 15.5,
+                superName: 'Tidal Wave Surge'
+            },
+            SNAKE: {
+                id: 'SNAKE',
+                species: 'SNAKE',
+                name: 'VIPER SNAKE',
+                icon: '🐍',
+                furColor: 0x16a34a,
+                outfitColor: 0x14532d,
+                accentColor: 0xa3e635,
+                projColor: 0x84cc16,
+                maxHp: 3300,
+                speed: 16.2,
+                reloadTime: 0.98,
+                pellets: 2,
+                spread: 0.10,
+                damage: 620,
+                projSpeed: 34,
+                projRange: 16.5,
+                superName: 'Venom Barrage'
+            },
+            CAPYBARA: {
+                id: 'CAPYBARA',
+                species: 'CAPYBARA',
+                name: 'CHILL CAPYBARA',
+                icon: '🦫',
+                furColor: 0x92400e,
+                outfitColor: 0xb45309,
+                accentColor: 0xfacc15,
+                projColor: 0xfbbf24,
+                maxHp: 5200,
+                speed: 13.4,
+                reloadTime: 1.12,
+                pellets: 2,
+                spread: 0.22,
+                damage: 540,
+                projSpeed: 27,
+                projRange: 14.0,
+                superName: 'Yuzu Spa Heal'
+            },
+            RACCOON: {
+                id: 'RACCOON',
+                species: 'RACCOON',
+                name: 'BANDIT RACCOON',
+                icon: '🦝',
+                furColor: 0x64748b,
+                outfitColor: 0x0f766e,
+                accentColor: 0x2dd4bf,
+                projColor: 0x2dd4bf,
+                maxHp: 3800,
+                speed: 15.8,
+                reloadTime: 1.05,
+                pellets: 4,
+                spread: 0.34,
+                damage: 360,
+                projSpeed: 28,
+                projRange: 13.5,
+                superName: 'Raccoon Mega Bomb'
+            },
+            PERSON: {
+                id: 'PERSON',
+                species: 'PERSON',
+                name: 'BRAWL ACE',
+                icon: '🧑',
+                furColor: 0xfdba74,
+                outfitColor: 0x2563eb,
+                accentColor: 0xfacc15,
+                projColor: 0x60a5fa,
+                maxHp: 3700,
+                speed: 15.5,
+                reloadTime: 1.0,
+                pellets: 2,
+                spread: 0.14,
+                damage: 640,
+                projSpeed: 33,
+                projRange: 16.0,
+                superName: 'Hyper Star Volley'
+            },
+            KNIGHT: {
+                id: 'KNIGHT',
+                species: 'KNIGHT',
+                name: 'ROYAL KNIGHT',
+                icon: '🛡️',
+                furColor: 0x94a3b8,
+                outfitColor: 0x475569,
+                accentColor: 0xe11d48,
+                projColor: 0x818cf8,
+                maxHp: 6000,
+                speed: 12.6,
+                reloadTime: 1.15,
+                pellets: 3,
+                spread: 0.36,
+                damage: 490,
+                projSpeed: 26,
+                projRange: 13.0,
+                superName: 'Excalibur Charge'
+            },
+            TITAN_DRAGON: {
+                id: 'TITAN_DRAGON',
+                species: 'DRAGON',
+                name: 'TITAN DRAGON',
+                icon: '🐉',
+                furColor: 0x991b1b,
+                outfitColor: 0x450a0a,
+                accentColor: 0xf97316,
+                projColor: 0xef4444,
+                maxHp: 7000,
+                speed: 11.8,
+                reloadTime: 1.25,
+                pellets: 5,
+                spread: 0.42,
+                damage: 420,
+                projSpeed: 26,
+                projRange: 14.5,
+                superName: 'Dragon Inferno'
+            },
+            MINI_DRAGON: {
+                id: 'MINI_DRAGON',
+                species: 'MINI_DRAGON',
+                name: 'MINI DRAGON',
+                icon: '🐲',
+                furColor: 0x10b981,
+                outfitColor: 0x065f46,
+                accentColor: 0xfde047,
+                projColor: 0x34d399,
+                maxHp: 100,
+                speed: 24.5,
+                reloadTime: 0.14,
+                pellets: 7,
+                spread: 0.34,
+                damage: 2500,
+                projSpeed: 48,
+                projRange: 26.0,
+                superName: 'Hyper God-Mode Nova'
+            },
+            NYANKO: {
+                id: 'NYANKO',
+                species: 'NYANKO',
+                name: '냥코 (NYANKO)',
+                icon: '🐱',
+                furColor: 0xffffff,
+                outfitColor: 0xffffff,
+                accentColor: 0xfacc15,
+                projColor: 0xfde047,
+                maxHp: 20000,
+                speed: 34.0,
+                reloadTime: 0.14,
+                pellets: 9,
+                spread: 0.42,
+                damage: 1200,
+                projSpeed: 54,
+                projRange: 28.0,
+                superName: 'Cat God Mega Hammer'
+            },
+            OMNI_TIGER: {
+                id: 'OMNI_TIGER',
+                species: 'OMNI_TIGER',
+                name: 'OMNI TIGER',
+                icon: '🐯',
+                playerOnly: true,
+                furColor: 0xff8800,
+                outfitColor: 0xf59e0b,
+                accentColor: 0xfef08a,
+                projColor: 0xfacc15,
+                maxHp: 20000,
+                speed: 46.0,
+                reloadTime: 0.08,
+                pellets: 11,
+                spread: 0.48,
+                damage: 5000,
+                projSpeed: 64,
+                projRange: 34.0,
+                superName: 'Omni Claw Apocalypse'
+            },
+            GOD_TIGER: {
+                id: 'GOD_TIGER',
+                species: 'GOD_TIGER',
+                name: 'GOD TIGER (YOU ONLY)',
+                icon: '👑🐯',
+                playerOnly: true,
+                furColor: 0xfef08a,
+                outfitColor: 0xfacc15,
+                accentColor: 0xffffff,
+                projColor: 0xfef08a,
+                maxHp: Infinity,
+                infiniteHp: true,
+                speed: 62.0,
+                reloadTime: 0.04,
+                pellets: 15,
+                spread: 0.56,
+                damage: 25000,
+                projSpeed: 78,
+                projRange: 44.0,
+                superName: 'Divine Tiger Universe Wipeout'
+            },
+            GHOST: {
+                id: 'GHOST',
+                species: 'GHOST',
+                name: 'PHANTOM GHOST (YOU ONLY)',
+                icon: '👻',
+                playerOnly: true,
+                pierceWalls: true,
+                walkThroughWalls: true,
+                furColor: 0xe0f2fe,
+                outfitColor: 0x38bdf8,
+                accentColor: 0xa855f7,
+                projColor: 0x67e8f9,
+                maxHp: Infinity,
+                infiniteHp: true,
+                speed: 62.0,
+                reloadTime: 0.04,
+                pellets: 13,
+                spread: 0.48,
+                damage: 25000,
+                projSpeed: 82,
+                projRange: 52.0,
+                superName: 'Spectral Wall-Phase Apocalypse'
+            },
+            HYDRA: {
+                id: 'HYDRA',
+                species: 'HYDRA',
+                name: 'HYDRA',
+                icon: '🐉',
+                furColor: 0x059669,
+                outfitColor: 0x064e3b,
+                accentColor: 0xa3e635,
+                projColor: 0x84cc16,
+                maxHp: 6800,
+                speed: 32.0,
+                reloadTime: 0.22,
+                pellets: 12,
+                spread: 0.52,
+                damage: 650,
+                projSpeed: 68,
+                projRange: 30.0,
+                superName: '40-Ball Hydra Barrage'
+            }
+        };
+
+        let selectedBrawlerKey = 'BLAZE';
+
+        function createFurTexture(baseHex, stripeHex = '#0f172a', hasStripes = true) {
+            const c = document.createElement('canvas');
+            c.width = 128;
+            c.height = 128;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#' + baseHex.toString(16).padStart(6, '0');
+            ctx.fillRect(0, 0, 128, 128);
+
+            if (hasStripes) {
+                ctx.fillStyle = stripeHex;
+                for (let y = 12; y < 120; y += 26) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(42, y + 7);
+                    ctx.lineTo(0, y + 14);
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.moveTo(128, y + 10);
+                    ctx.lineTo(86, y + 17);
+                    ctx.lineTo(128, y + 24);
+                    ctx.fill();
+                }
+            }
+            return new THREE.CanvasTexture(c);
+        }
+
+        function createBrawlerMesh(archetype, isPlayer = false) {
+            const group = new THREE.Group();
+            const species = archetype.species || 'TIGER';
+
+            // Special Iconic Round Battle Cat (냥코) with Giant War Hammer
+            if (species === 'NYANKO') {
+                const whiteCatMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 });
+                const darkLineMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
+                const hammerWoodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 });
+                const hammerGoldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.55, roughness: 0.25 });
+
+                // Iconic Round Egg/Sphere Battle Cat Body
+                const catBody = new THREE.Mesh(new THREE.SphereGeometry(0.88, 22, 20), whiteCatMat);
+                catBody.scale.set(1.05, 1.08, 0.98);
+                catBody.position.y = 1.08;
+                catBody.castShadow = true;
+                group.add(catBody);
+
+                // Pointed White Cat Ears
+                [-0.44, 0.44].forEach(ex => {
+                    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.48, 6), whiteCatMat);
+                    ear.position.set(ex, 1.98, 0);
+                    ear.rotation.z = ex < 0 ? 0.24 : -0.24;
+                    ear.castShadow = true;
+                    group.add(ear);
+                });
+
+                // Classic Nyanko Dot Eyes & Whiskers
+                [-0.26, 0.26].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), darkLineMat);
+                    eye.position.set(ex, 1.24, -0.82);
+                    group.add(eye);
+                });
+
+                // Cute Cat W-Mouth
+                [-0.08, 0.08].forEach(mx => {
+                    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.06), darkLineMat);
+                    mouth.position.set(mx, 1.04, -0.85);
+                    mouth.rotation.z = mx < 0 ? -0.35 : 0.35;
+                    group.add(mouth);
+                });
+
+                // 3 Whiskers on Each Cheek
+                [-1, 1].forEach(side => {
+                    [-0.06, 0.04, 0.14].forEach(wy => {
+                        const whisker = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.04), darkLineMat);
+                        whisker.position.set(side * 0.78, 1.12 + wy, -0.52);
+                        whisker.rotation.y = side * -0.45;
+                        group.add(whisker);
+                    });
+                });
+
+                // Stubby Little Cat Legs
+                const legGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.45, 10);
+                const leftLeg = new THREE.Mesh(legGeo, whiteCatMat);
+                leftLeg.position.set(-0.34, 0.24, 0);
+                leftLeg.castShadow = true;
+                group.add(leftLeg);
+
+                const rightLeg = new THREE.Mesh(legGeo, whiteCatMat);
+                rightLeg.position.set(0.34, 0.24, 0);
+                rightLeg.castShadow = true;
+                group.add(rightLeg);
+
+                const leftArm = new THREE.Mesh(legGeo, whiteCatMat);
+                leftArm.position.set(-0.88, 1.0, -0.1);
+                leftArm.rotation.z = 0.5;
+                group.add(leftArm);
+
+                // Right Arm Holding Giant Golden War Hammer!
+                const hammerPivot = new THREE.Group();
+                hammerPivot.position.set(0.95, 1.15, -0.15);
+
+                const rightArm = new THREE.Mesh(legGeo, whiteCatMat);
+                rightArm.position.set(0, 0, 0);
+                rightArm.rotation.z = -0.5;
+                hammerPivot.add(rightArm);
+
+                const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.35, 10), hammerWoodMat);
+                handle.position.set(0.15, 0.75, -0.35);
+                handle.rotation.x = -0.45;
+                handle.castShadow = true;
+                hammerPivot.add(handle);
+
+                const hammerHead = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 1.45, 14), hammerGoldMat);
+                hammerHead.rotation.z = Math.PI / 2;
+                hammerHead.position.set(0.15, 1.65, -0.82);
+                hammerHead.castShadow = true;
+                hammerPivot.add(hammerHead);
+
+                group.add(hammerPivot);
+
+                const tailPivot = new THREE.Group();
+                tailPivot.position.set(0, 0.72, 0.82);
+                const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.65, 8), whiteCatMat);
+                tail.position.set(0, 0.2, 0.25);
+                tail.rotation.x = 0.9;
+                tailPivot.add(tail);
+                group.add(tailPivot);
+
+                const ringColor = isPlayer ? 0x22c55e : 0xef4444;
+                const ring = new THREE.Mesh(
+                    new THREE.RingGeometry(0.95, 1.22, 28),
+                    new THREE.MeshBasicMaterial({ color: ringColor, side: THREE.DoubleSide })
+                );
+                ring.rotation.x = -Math.PI / 2;
+                ring.position.y = 0.04;
+                group.add(ring);
+
+                group.userData = { leftLeg, rightLeg, leftArm, rightArm, tailPivot, ring, hammerPivot, hammerSwingTimer: 0 };
+                return group;
+            }
+
+            // Special Translucent Floating Phantom Ghost Brawler
+            if (species === 'GHOST') {
+                const ghostMat = new THREE.MeshStandardMaterial({
+                    color: 0xe0f2fe,
+                    emissive: 0x0284c7,
+                    roughness: 0.2,
+                    transparent: true,
+                    opacity: 0.78
+                });
+                const eyeGlowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+                const auraMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 });
+
+                // Classic Floating Ghost Sheet Silhouette
+                const upperDome = new THREE.Mesh(new THREE.SphereGeometry(0.76, 20, 16), ghostMat);
+                upperDome.position.y = 1.85;
+                upperDome.castShadow = true;
+                group.add(upperDome);
+
+                const lowerBody = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.92, 1.25, 20, 1, true), ghostMat);
+                lowerBody.position.y = 1.22;
+                group.add(lowerBody);
+
+                // Wavy Spectral Tail Hem Cones
+                for (let w = 0; w < 8; w++) {
+                    const ang = (w / 8) * Math.PI * 2;
+                    const hem = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.55, 8), ghostMat);
+                    hem.rotation.x = Math.PI;
+                    hem.position.set(Math.cos(ang) * 0.68, 0.42, Math.sin(ang) * 0.68);
+                    group.add(hem);
+                }
+
+                // Glowing Spectral Eyes & Spooky Smile
+                [-0.25, 0.25].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), eyeGlowMat);
+                    eye.scale.set(0.85, 1.3, 0.6);
+                    eye.position.set(ex, 1.92, -0.68);
+                    group.add(eye);
+                });
+
+                const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), eyeGlowMat);
+                mouth.scale.set(0.9, 1.35, 0.5);
+                mouth.position.set(0, 1.62, -0.71);
+                group.add(mouth);
+
+                // Floating Ghost Arms
+                const armGeo = new THREE.ConeGeometry(0.22, 0.85, 10);
+                const leftArm = new THREE.Mesh(armGeo, ghostMat);
+                leftArm.position.set(-0.92, 1.45, -0.22);
+                leftArm.rotation.z = 0.85;
+                leftArm.rotation.x = -0.6;
+                group.add(leftArm);
+
+                const rightArm = new THREE.Mesh(armGeo, ghostMat);
+                rightArm.position.set(0.92, 1.45, -0.22);
+                rightArm.rotation.z = -0.85;
+                rightArm.rotation.x = -0.6;
+                group.add(rightArm);
+
+                const leftLeg = new THREE.Group();
+                const rightLeg = new THREE.Group();
+                const tailPivot = new THREE.Group();
+
+                // Spectral Ground Aura Ring
+                const ring = new THREE.Mesh(
+                    new THREE.RingGeometry(0.95, 1.3, 32),
+                    auraMat
+                );
+                ring.rotation.x = -Math.PI / 2;
+                ring.position.y = 0.04;
+                group.add(ring);
+
+                group.userData = { leftLeg, rightLeg, leftArm, rightArm, tailPivot, ring, isGhostMesh: true };
+                return group;
+            }
+
+            const hasStripes = species === 'TIGER' || species === 'OMNI_TIGER' || species === 'GOD_TIGER' || species === 'RACCOON';
+            const furTex = createFurTexture(archetype.furColor, species === 'GOD_TIGER' ? '#d97706' : '#0f172a', hasStripes);
+
+            const furMat = new THREE.MeshStandardMaterial({
+                map: furTex,
+                roughness: species === 'DOLPHIN' ? 0.25 : (species === 'GOD_TIGER' ? 0.2 : 0.62),
+                metalness: species === 'GOD_TIGER' ? 0.45 : 0.0,
+                emissive: species === 'GOD_TIGER' ? 0x78350f : 0x000000
+            });
+            const outfitMat = new THREE.MeshStandardMaterial({
+                color: archetype.outfitColor,
+                roughness: (species === 'KNIGHT' || species === 'OMNI_TIGER' || species === 'GOD_TIGER') ? 0.2 : 0.45,
+                metalness: (species === 'KNIGHT' || species === 'OMNI_TIGER' || species === 'GOD_TIGER') ? 0.85 : 0.15
+            });
+            const accentMat = new THREE.MeshStandardMaterial({ color: archetype.accentColor, roughness: 0.35, metalness: 0.3 });
+            const muzzleMat = new THREE.MeshStandardMaterial({
+                color: species === 'CAPYBARA' ? 0x78350f : (species === 'DOLPHIN' ? 0xbae6fd : 0xf8fafc),
+                roughness: 0.7
+            });
+
+            const bodyScale = (archetype.id === 'TITAN' || species === 'DRAGON' || species === 'HYDRA' || species === 'OMNI_TIGER' || species === 'GOD_TIGER')
+                ? 1.32
+                : (species === 'MINI_DRAGON' ? 0.62 : (species === 'CAT' ? 0.92 : 1.0));
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.46 * bodyScale, 0.52 * bodyScale, 1.05 * bodyScale, 16), outfitMat);
+            torso.position.y = 1.18 * bodyScale;
+            torso.castShadow = true;
+            group.add(torso);
+
+            const chest = new THREE.Mesh(new THREE.SphereGeometry(0.45 * bodyScale, 14, 12), furMat);
+            chest.position.set(0, 1.48 * bodyScale, -0.08 * bodyScale);
+            chest.castShadow = true;
+            group.add(chest);
+
+            const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.51 * bodyScale, 0.51 * bodyScale, 0.16 * bodyScale, 16), accentMat);
+            belt.position.y = 0.74 * bodyScale;
+            group.add(belt);
+
+            [-0.56 * bodyScale, 0.56 * bodyScale].forEach(sx => {
+                const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.24 * bodyScale, 12, 10), accentMat);
+                pauldron.position.set(sx, 1.56 * bodyScale, 0);
+                pauldron.castShadow = true;
+                group.add(pauldron);
+            });
+
+            if (species === 'DRAGON' || species === 'MINI_DRAGON' || species === 'GOD_TIGER') {
+                const wingGroup = new THREE.Group();
+                [-1, 1].forEach(side => {
+                    const wing = new THREE.Mesh(
+                        new THREE.BoxGeometry(1.15 * bodyScale, 0.78 * bodyScale, 0.08),
+                        species === 'GOD_TIGER' ? new THREE.MeshBasicMaterial({ color: 0xfef08a }) : accentMat
+                    );
+                    wing.position.set(side * 0.85 * bodyScale, 1.52 * bodyScale, 0.34 * bodyScale);
+                    wing.rotation.y = side * -0.45;
+                    wing.rotation.z = side * 0.25;
+                    wing.castShadow = true;
+                    wingGroup.add(wing);
+                });
+                group.add(wingGroup);
+                group.userData.wingGroup = wingGroup;
+            }
+
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 2.04 * bodyScale, 0);
+            headGroup.scale.setScalar(bodyScale);
+
+            const head = new THREE.Mesh(
+                species === 'KNIGHT'
+                    ? new THREE.CylinderGeometry(0.44, 0.46, 0.86, 16)
+                    : new THREE.SphereGeometry(0.48, 18, 16),
+                species === 'KNIGHT' ? outfitMat : furMat
+            );
+            head.castShadow = true;
+            headGroup.add(head);
+
+            if (species === 'DOLPHIN') {
+                const beak = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.20, 0.56, 12), furMat);
+                beak.rotation.x = Math.PI / 2;
+                beak.position.set(0, -0.06, -0.54);
+                headGroup.add(beak);
+
+                const dorsalFin = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.44, 8), accentMat);
+                dorsalFin.position.set(0, 0.54, 0.08);
+                dorsalFin.rotation.x = -0.35;
+                headGroup.add(dorsalFin);
+            } else if (species === 'SNAKE') {
+                const hood = new THREE.Mesh(new THREE.SphereGeometry(0.66, 14, 12), accentMat);
+                hood.scale.set(1.25, 1.15, 0.32);
+                hood.position.set(0, -0.05, 0.14);
+                headGroup.add(hood);
+
+                const tongue = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.08, 0.03, 0.36),
+                    new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+                );
+                tongue.position.set(0, -0.18, -0.56);
+                headGroup.add(tongue);
+            } else if (species === 'CAPYBARA') {
+                const capySnout = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.42, 0.46), muzzleMat);
+                capySnout.position.set(0, -0.08, -0.44);
+                headGroup.add(capySnout);
+
+                const yuzu = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.18, 12, 10),
+                    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3 })
+                );
+                yuzu.position.set(0, 0.54, -0.04);
+                headGroup.add(yuzu);
+            } else if (species === 'PERSON') {
+                const hair = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.50, 14, 12),
+                    new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.8 })
+                );
+                hair.position.set(0, 0.12, 0.06);
+                headGroup.add(hair);
+
+                const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.50, 0.22, 16), outfitMat);
+                cap.position.set(0, 0.36, 0);
+                headGroup.add(cap);
+
+                const brim = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 0.36), accentMat);
+                brim.position.set(0, 0.28, -0.42);
+                headGroup.add(brim);
+            } else if (species === 'KNIGHT') {
+                const visorSlit = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.62, 0.12, 0.12),
+                    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+                );
+                visorSlit.position.set(0, 0.06, -0.42);
+                headGroup.add(visorSlit);
+
+                const plume = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.46, 0.68), accentMat);
+                plume.position.set(0, 0.62, 0.06);
+                plume.rotation.x = -0.25;
+                headGroup.add(plume);
+            } else if (species === 'DRAGON' || species === 'MINI_DRAGON') {
+                const dragonSnout = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.30, 0.54), furMat);
+                dragonSnout.position.set(0, -0.10, -0.50);
+                headGroup.add(dragonSnout);
+
+                [-0.24, 0.24].forEach(hx => {
+                    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.52, 8), accentMat);
+                    horn.position.set(hx, 0.52, 0.14);
+                    horn.rotation.x = -0.45;
+                    horn.rotation.z = hx < 0 ? 0.25 : -0.25;
+                    headGroup.add(horn);
+                });
+            } else if (species === 'HYDRA') {
+                // Center Hydra Snout + Twin Flanking Hydra Heads
+                const centerSnout = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.28, 0.54), furMat);
+                centerSnout.position.set(0, -0.10, -0.50);
+                headGroup.add(centerSnout);
+
+                [-0.55, 0.55].forEach(sideX => {
+                    const sideNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.65, 10), furMat);
+                    sideNeck.position.set(sideX * 0.7, -0.15, -0.1);
+                    sideNeck.rotation.z = sideX < 0 ? 0.55 : -0.55;
+                    headGroup.add(sideNeck);
+
+                    const sideHead = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), accentMat);
+                    sideHead.position.set(sideX, 0.18, -0.22);
+                    headGroup.add(sideHead);
+                });
+            } else {
+                [-0.44, 0.44].forEach(cx => {
+                    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.28, 6), furMat);
+                    tuft.position.set(cx, -0.06, -0.1);
+                    tuft.rotation.z = cx < 0 ? 1.1 : -1.1;
+                    headGroup.add(tuft);
+                });
+
+                const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), muzzleMat);
+                muzzle.scale.set(1.15, 0.85, 1.0);
+                muzzle.position.set(0, -0.12, -0.40);
+                headGroup.add(muzzle);
+
+                const nose = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.09, 10, 10),
+                    new THREE.MeshStandardMaterial({ color: species === 'CAT' ? 0xf472b6 : 0x0f172a })
+                );
+                nose.position.set(0, -0.04, -0.60);
+                headGroup.add(nose);
+            }
+
+            if (['TIGER', 'OMNI_TIGER', 'GOD_TIGER', 'CAT', 'CAPYBARA', 'RACCOON'].includes(species)) {
+                [-0.30, 0.30].forEach(ex => {
+                    const earGeo = species === 'CAT'
+                        ? new THREE.ConeGeometry(0.16, 0.36, 6)
+                        : new THREE.ConeGeometry(0.15, 0.26, 8);
+                    const ear = new THREE.Mesh(earGeo, furMat);
+                    ear.position.set(ex, 0.48, -0.04);
+                    ear.rotation.z = ex < 0 ? 0.25 : -0.25;
+                    headGroup.add(ear);
+                });
+            }
+
+            if (species === 'OMNI_TIGER' || species === 'GOD_TIGER') {
+                // Imperial Golden Crown Halo
+                const crown = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.46, 0.07, 10, 24),
+                    new THREE.MeshBasicMaterial({ color: 0xfef08a })
+                );
+                crown.rotation.x = Math.PI / 2;
+                crown.position.set(0, 0.66, 0);
+                headGroup.add(crown);
+            }
+
+            if (species === 'GOD_TIGER') {
+                // Vertical Divine Aura Ring behind God Tiger
+                const godHalo = new THREE.Mesh(
+                    new THREE.TorusGeometry(1.45, 0.07, 12, 36),
+                    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+                );
+                godHalo.position.set(0, 1.65, 0.42);
+                group.add(godHalo);
+            }
+
+            group.add(headGroup);
+
+            const limbGeo = new THREE.CylinderGeometry(0.13 * bodyScale, 0.11 * bodyScale, 0.68 * bodyScale, 10);
+            const leftArm = new THREE.Mesh(limbGeo, furMat);
+            leftArm.position.set(-0.62 * bodyScale, 1.16 * bodyScale, 0);
+            leftArm.castShadow = true;
+            group.add(leftArm);
+
+            const rightArm = new THREE.Mesh(limbGeo, furMat);
+            rightArm.position.set(0.62 * bodyScale, 1.16 * bodyScale, 0);
+            rightArm.castShadow = true;
+            group.add(rightArm);
+
+            if (species === 'OMNI_TIGER' || species === 'GOD_TIGER') {
+                // Triple Razor-Sharp Golden Energy Claws mounted on both paws
+                const clawBladeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+                [leftArm, rightArm].forEach(arm => {
+                    [-0.09, 0, 0.09].forEach(cx => {
+                        const clawBlade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 1.15), clawBladeMat);
+                        clawBlade.position.set(cx, -0.32 * bodyScale, -0.48);
+                        arm.add(clawBlade);
+                    });
+                });
+            }
+
+            const leftLeg = new THREE.Mesh(limbGeo, furMat);
+            leftLeg.position.set(-0.26 * bodyScale, 0.34 * bodyScale, 0);
+            leftLeg.castShadow = true;
+            group.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(limbGeo, furMat);
+            rightLeg.position.set(0.26 * bodyScale, 0.34 * bodyScale, 0);
+            rightLeg.castShadow = true;
+            group.add(rightLeg);
+
+            const tailPivot = new THREE.Group();
+            tailPivot.position.set(0, 0.78 * bodyScale, 0.36 * bodyScale);
+            tailPivot.scale.setScalar(bodyScale);
+            if (species !== 'CAPYBARA' && species !== 'PERSON' && species !== 'KNIGHT') {
+                const tailLength = species === 'SNAKE' ? 1.35 : (species === 'DOLPHIN' ? 0.85 : 0.95);
+                const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.11, tailLength, 10), furMat);
+                tail.position.set(0, 0.18, 0.42);
+                tail.rotation.x = 1.1;
+                tailPivot.add(tail);
+            }
+            group.add(tailPivot);
+
+            const ringColor = isPlayer ? 0x22c55e : 0xef4444;
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(0.85 * bodyScale, 1.12 * bodyScale, 28),
+                new THREE.MeshBasicMaterial({ color: ringColor, side: THREE.DoubleSide })
+            );
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.04;
+            group.add(ring);
+
+            group.userData = { leftLeg, rightLeg, leftArm, rightArm, tailPivot, ring, wingGroup: group.userData.wingGroup || null, clawSlashTimer: 0 };
+            return group;
+        }
+
+        // ==========================================
+        // 4. BRAWLERS, CRATES, GEMS & PROJECTILES
+        // ==========================================
+        let brawlers = [];
+        let playerBrawler = null;
+        let projectiles = [];
+        let pickups = [];
+
+        const gameState = {
+            active: false,
+            ended: false,
+            gemSpawnTimer: 3.0,
+            winHoldTimer: 0
+        };
+
+        function spawnCrate(x, z) {
+            const box = new THREE.Mesh(
+                new THREE.BoxGeometry(1.75, 1.75, 1.75),
+                new THREE.MeshStandardMaterial({ map: crateTex, roughness: 0.65 })
+            );
+            box.position.set(x, 0.88, z);
+            box.castShadow = true;
+            box.receiveShadow = true;
+            scene.add(box);
+            crates.push({ x, z, hp: 1800, mesh: box });
+        }
+
+        function spawnPickup(type, x, z) {
+            const isGem = type === 'GEM';
+            const mesh = new THREE.Mesh(
+                isGem ? new THREE.OctahedronGeometry(0.55, 0) : new THREE.BoxGeometry(0.68, 0.68, 0.68),
+                new THREE.MeshStandardMaterial({
+                    color: isGem ? 0xd946ef : 0x10b981,
+                    emissive: isGem ? 0x701a75 : 0x065f46,
+                    roughness: 0.25
+                })
+            );
+            mesh.position.set(x, 0.72, z);
+            mesh.castShadow = true;
+            scene.add(mesh);
+            pickups.push({ type, x, z, mesh, age: 0 });
+        }
+
+        function spawnAllBrawlers() {
+            brawlers.forEach(b => scene.remove(b.mesh));
+            brawlers = [];
+
+            // Strictly block AI bots from using playerOnly brawlers (Phantom Ghost, God Tiger, Omni Tiger)
+            const blockedForBots = new Set(['GHOST', 'GOD_TIGER', 'OMNI_TIGER']);
+            const rivalPool = Object.keys(BRAWLER_ARCHETYPES)
+                .filter(k => k !== selectedBrawlerKey && !BRAWLER_ARCHETYPES[k].playerOnly && !blockedForBots.has(k));
+            for (let i = rivalPool.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [rivalPool[i], rivalPool[j]] = [rivalPool[j], rivalPool[i]];
+            }
+
+            const spawnConfigs = [
+                { key: selectedBrawlerKey, x: 0, z: 22, isPlayer: true },
+                { key: rivalPool[0], x: -22, z: -20, isPlayer: false },
+                { key: rivalPool[1], x: 22, z: -20, isPlayer: false },
+                { key: rivalPool[2], x: -24, z: 14, isPlayer: false },
+                { key: rivalPool[3], x: 24, z: 14, isPlayer: false }
+            ];
+
+            spawnConfigs.forEach(cfg => {
+                const arch = BRAWLER_ARCHETYPES[cfg.key];
+                const mesh = createBrawlerMesh(arch, cfg.isPlayer);
+                mesh.position.set(cfg.x, 0, cfg.z);
+                scene.add(mesh);
+
+                const bObj = {
+                    archetype: arch,
+                    isPlayer: cfg.isPlayer,
+                    mesh,
+                    pos: new THREE.Vector3(cfg.x, 0, cfg.z),
+                    vel: new THREE.Vector3(0, 0, 0),
+                    rotY: cfg.isPlayer ? 0 : Math.PI,
+                    hp: arch.maxHp,
+                    maxHp: arch.maxHp,
+                    ammo: 3.0,
+                    superCharge: 0,
+                    gems: 0,
+                    cubes: 0,
+                    kos: 0,
+                    inBush: false,
+                    respawnTimer: 0,
+                    leapTimer: 0,
+                    leapVel: new THREE.Vector3(),
+                    aiFireCooldown: 1.0 + Math.random(),
+                    aiWanderAngle: Math.random() * Math.PI * 2
+                };
+                brawlers.push(bObj);
+                if (cfg.isPlayer) playerBrawler = bObj;
+            });
+        }
+
+        function resetArenaObjects() {
+            crates.forEach(c => scene.remove(c.mesh));
+            crates = [];
+            pickups.forEach(p => scene.remove(p.mesh));
+            pickups = [];
+            projectiles.forEach(pr => scene.remove(pr.mesh));
+            projectiles = [];
+
+            const cratePositions = [
+                [-6, 15], [6, 15], [-6, -15], [6, -15],
+                [-16, -6], [16, -6], [-16, 6], [16, 6],
+                [0, 9], [0, -9]
+            ];
+            cratePositions.forEach(([cx, cz]) => spawnCrate(cx, cz));
+        }
+
+        // ==========================================
+        // 5. CONTROLS (WASD, MOUSE AIM, DUAL-STICK & SUPER)
+        // ==========================================
+        const keys = {};
+        let mouseWorldPoint = new THREE.Vector3(0, 0, 0);
+        const raycaster = new THREE.Raycaster();
+        const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if ((e.code === 'Space' || e.code === 'KeyE') && gameState.active && !gameState.ended) {
+                e.preventDefault();
+                fireSuperAttack(playerBrawler, playerBrawler.rotY);
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            if (!gameState.active || !playerBrawler) return;
+            const ndc = new THREE.Vector2(
+                (e.clientX / window.innerWidth) * 2 - 1,
+                -(e.clientY / window.innerHeight) * 2 + 1
+            );
+            raycaster.setFromCamera(ndc, camera);
+            raycaster.ray.intersectPlane(groundPlane, mouseWorldPoint);
+        });
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (!gameState.active || gameState.ended || !playerBrawler || playerBrawler.respawnTimer > 0) return;
+            if (e.button === 0) {
+                const ndc = new THREE.Vector2(
+                    (e.clientX / window.innerWidth) * 2 - 1,
+                    -(e.clientY / window.innerHeight) * 2 + 1
+                );
+                raycaster.setFromCamera(ndc, camera);
+                raycaster.ray.intersectPlane(groundPlane, mouseWorldPoint);
+                const aimAngle = Math.atan2(-(mouseWorldPoint.x - playerBrawler.pos.x), -(mouseWorldPoint.z - playerBrawler.pos.z));
+                playerBrawler.rotY = aimAngle;
+                firePrimaryAttack(playerBrawler, aimAngle);
+            }
+        });
+
+        function createVirtualStick(zoneId, knobId, onRelease = null) {
+            const zone = document.getElementById(zoneId);
+            const knob = document.getElementById(knobId);
+            const state = { active: false, x: 0, y: 0, touchId: null };
+
+            const update = (touch) => {
+                const rect = zone.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                const maxR = rect.width / 2 - 18;
+                let dx = touch.clientX - cx;
+                let dy = touch.clientY - cy;
+                const d = Math.hypot(dx, dy);
+                if (d > maxR) {
+                    dx = (dx / d) * maxR;
+                    dy = (dy / d) * maxR;
+                }
+                knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+                state.x = dx / maxR;
+                state.y = dy / maxR;
+            };
+
+            zone.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const t = e.changedTouches[0];
+                state.active = true;
+                state.touchId = t.identifier;
+                update(t);
+            }, { passive: false });
+
+            zone.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                for (let t of e.changedTouches) {
+                    if (t.identifier === state.touchId) update(t);
+                }
+            }, { passive: false });
+
+            const end = (e) => {
+                for (let t of e.changedTouches) {
+                    if (t.identifier === state.touchId) {
+                        if (onRelease) onRelease(state.x, state.y);
+                        state.active = false;
+                        state.x = 0;
+                        state.y = 0;
+                        knob.style.transform = 'translate(-50%, -50%)';
+                    }
+                }
+            };
+            zone.addEventListener('touchend', end);
+            zone.addEventListener('touchcancel', end);
+            return state;
+        }
+
+        const moveStick = createVirtualStick('move-stick-zone', 'move-stick-knob');
+        const aimStick = createVirtualStick('aim-stick-zone', 'aim-stick-knob', (ax, ay) => {
+            if (!gameState.active || gameState.ended || !playerBrawler || playerBrawler.respawnTimer > 0) return;
+            let aimAngle = playerBrawler.rotY;
+            if (Math.hypot(ax, ay) > 0.22) {
+                aimAngle = Math.atan2(-ax, -ay);
+            } else {
+                const nearest = findNearestEnemy(playerBrawler);
+                if (nearest) {
+                    aimAngle = Math.atan2(-(nearest.pos.x - playerBrawler.pos.x), -(nearest.pos.z - playerBrawler.pos.z));
+                }
+            }
+            playerBrawler.rotY = aimAngle;
+            firePrimaryAttack(playerBrawler, aimAngle);
+        });
+
+        document.getElementById('btn-super').addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            if (gameState.active && !gameState.ended && playerBrawler) {
+                fireSuperAttack(playerBrawler, playerBrawler.rotY);
+            }
+        });
+
+        // ==========================================
+        // 6. WEAPONS, SUPER ABILITIES & COMBAT LOOP
+        // ==========================================
+        function findNearestEnemy(brawler) {
+            let best = null;
+            let bestDist = Infinity;
+            brawlers.forEach(other => {
+                if (other === brawler || other.respawnTimer > 0 || other.inBush) return;
+                const d = brawler.pos.distanceTo(other.pos);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = other;
+                }
+            });
+            return best;
+        }
+
+        function spawnProjectile(owner, x, z, angle, speed, range, damage, colorHex, isSuper = false, pierceWalls = false) {
+            const projGroup = new THREE.Group();
+            const radius = isSuper ? 0.42 : 0.26;
+            const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const auraMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.72 });
+
+            const core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.65, 10, 10), coreMat);
+            const aura = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 12), auraMat);
+            projGroup.add(core, aura);
+
+            projGroup.position.set(x, 1.25, z);
+            scene.add(projGroup);
+
+            projectiles.push({
+                owner,
+                mesh: projGroup,
+                x, z,
+                vx: -Math.sin(angle) * speed,
+                vz: -Math.cos(angle) * speed,
+                distLeft: range,
+                damage,
+                isSuper,
+                pierceWalls
+            });
+        }
+
+        function firePrimaryAttack(shooter, aimAngle) {
+            if (shooter.ammo < 1.0 || shooter.respawnTimer > 0) return;
+            shooter.ammo -= 1.0;
+
+            if (shooter.mesh.userData.hammerPivot) {
+                shooter.mesh.userData.hammerSwingTimer = 0.22;
+            }
+            if (shooter.archetype.species === 'OMNI_TIGER' || shooter.archetype.species === 'GOD_TIGER') {
+                shooter.mesh.userData.clawSlashTimer = 0.22;
+            }
+
+            const arch = shooter.archetype;
+            const dmgMult = 1 + shooter.cubes * 0.12;
+            const totalDamage = Math.round(arch.damage * dmgMult);
+
+            if (shooter.isPlayer) audio.playShoot(false);
+
+            for (let i = 0; i < arch.pellets; i++) {
+                const offset = arch.pellets === 1
+                    ? 0
+                    : ((i / (arch.pellets - 1)) - 0.5) * arch.spread;
+                const angle = aimAngle + offset;
+                spawnProjectile(
+                    shooter,
+                    shooter.pos.x - Math.sin(angle) * 0.9,
+                    shooter.pos.z - Math.cos(angle) * 0.9,
+                    angle,
+                    arch.projSpeed,
+                    arch.projRange,
+                    totalDamage,
+                    arch.projColor,
+                    false,
+                    !!arch.pierceWalls
+                );
+            }
+        }
+
+        function fireSuperAttack(shooter, aimAngle) {
+            if (shooter.superCharge < 100 || shooter.respawnTimer > 0) return;
+            shooter.superCharge = 0;
+
+            const arch = shooter.archetype;
+            const dmgMult = 1 + shooter.cubes * 0.12;
+
+            if (shooter.isPlayer) {
+                audio.playShoot(true);
+                showBanner(`${arch.superName.toUpperCase()}! ⚡`, 'SUPER ABILITY UNLEASHED!', 1100);
+            }
+
+            if (arch.id === 'BLAZE') {
+                for (let i = 0; i < 9; i++) {
+                    const ringAngle = (i / 9) * Math.PI * 2;
+                    spawnProjectile(shooter, shooter.pos.x, shooter.pos.z, ringAngle, 26, 15, Math.round(620 * dmgMult), 0xfacc15, true);
+                }
+            } else if (arch.id === 'FROST') {
+                for (let k = 0; k < 3; k++) {
+                    spawnProjectile(
+                        shooter,
+                        shooter.pos.x - Math.sin(aimAngle) * (1.0 + k * 0.9),
+                        shooter.pos.z - Math.cos(aimAngle) * (1.0 + k * 0.9),
+                        aimAngle,
+                        44,
+                        25,
+                        Math.round(900 * dmgMult),
+                        0x38bdf8,
+                        true
+                    );
+                }
+            } else if (arch.id === 'TITAN') {
+                shooter.leapTimer = 0.32;
+                shooter.leapVel.set(-Math.sin(aimAngle) * 34, 0, -Math.cos(aimAngle) * 34);
+                for (let i = 0; i < 8; i++) {
+                    const shockAngle = (i / 8) * Math.PI * 2;
+                    spawnProjectile(shooter, shooter.pos.x, shooter.pos.z, shockAngle, 22, 9, Math.round(520 * dmgMult), 0xf43f5e, true);
+                }
+            } else if (arch.id === 'CAT') {
+                shooter.leapTimer = 0.26;
+                shooter.leapVel.set(-Math.sin(aimAngle) * 38, 0, -Math.cos(aimAngle) * 38);
+                for (let i = -2; i <= 2; i++) {
+                    spawnProjectile(shooter, shooter.pos.x, shooter.pos.z, aimAngle + i * 0.22, 34, 12, Math.round(650 * dmgMult), 0xe879f9, true);
+                }
+            } else if (arch.id === 'DOLPHIN') {
+                for (let i = -3; i <= 3; i++) {
+                    spawnProjectile(shooter, shooter.pos.x, shooter.pos.z, aimAngle + i * 0.16, 30, 18, Math.round(540 * dmgMult), 0x38bdf8, true);
+                }
+            } else if (arch.id === 'SNAKE') {
+                for (let i = -2; i <= 2; i++) {
+                    for (let r = 0; r < 2; r++) {
+                        spawnProjectile(
+                            shooter,
+                            shooter.pos.x - Math.sin(aimAngle) * (r * 1.1),
+                            shooter.pos.z - Math.cos(aimAngle) * (r * 1.1),
+                            aimAngle + i * 0.14,
+                            35,
+                            18,
+                            Math.round(480 * dmgMult),
+                            0xa3e635,
+                            true
+                        );
+                    }
+                }
+            } else if (arch.id === 'CAPYBARA') {
+                shooter.hp = Math.min(shooter.maxHp, shooter.hp + 1400);
+                for (let i = 0; i < 10; i++) {
+                    const healAngle = (i / 10) * Math.PI * 2;
+                    spawnProjectile(shooter, shooter.pos.x, shooter.pos.z, healAngle, 24, 13, Math.round(560 * dmgMult), 0xfacc15, true);
+                }
+            } else if (arch.id === 'RACCOON') {
+                for (let i = 0; i < 12; i++) {
+                    const bombAngle = (i / 12) * Math.PI * 2;
+                    spawnProjectile(shooter, shooter.pos.x, shooter.pos.z, bombAngle, 26, 15, Math.round(500 * dmgMult), 0x2dd4bf, true);
+                }
+            } else if (arch.id === 'PERSON') {
+                for (let i = -3; i <= 3; i++) {
+                    spawnProjectile(shooter, shooter.pos.x, shooter.pos.z, aimAngle + i * 0.14, 34, 18, Math.round(550 * dmgMult), 0x60a5fa, true);
+                }
+            } else if (arch.id === 'KNIGHT') {
+                shooter.leapTimer = 0.30;
+                shooter.leapVel.set(-Math.sin(aimAngle) * 34, 0, -Math.cos(aimAngle) * 34);
+                for (let i = 0; i < 10; i++) {
+                    const slashAngle = (i / 10) * Math.PI * 2;
+                    spawnProjectile(shooter, shooter.pos.x, shooter.pos.z, slashAngle, 25, 11, Math.round(640 * dmgMult), 0x818cf8, true);
+                }
+            } else if (arch.id === 'TITAN_DRAGON') {
+                for (let i = 0; i < 12; i++) {
+                    const fireAngle = (i / 12) * Math.PI * 2;
+                    spawnProjectile(shooter, shooter.pos.x, shooter.pos.z, fireAngle, 28, 17, Math.round(700 * dmgMult), 0xf97316, true);
+                }
+            } else if (arch.id === 'MINI_DRAGON') {
+                // Ultra-Pro Hyper God-Mode Nova: 24-way arena-wide mega plasma storm!
+                shooter.leapTimer = 0.25;
+                shooter.leapVel.set(-Math.sin(aimAngle) * 32, 0, -Math.cos(aimAngle) * 32);
+                for (let i = 0; i < 24; i++) {
+                    const ringAngle = (i / 24) * Math.PI * 2;
+                    spawnProjectile(
+                        shooter,
+                        shooter.pos.x,
+                        shooter.pos.z,
+                        ringAngle,
+                        46,
+                        28,
+                        Math.round(3500 * dmgMult),
+                        i % 2 === 0 ? 0x34d399 : 0xfde047,
+                        true
+                    );
+                }
+            } else if (arch.id === 'NYANKO') {
+                // Cat God Mega Hammer Smash: 32-way golden shockwave!
+                if (shooter.mesh.userData.hammerPivot) {
+                    shooter.mesh.userData.hammerSwingTimer = 0.35;
+                }
+                shooter.leapTimer = 0.24;
+                shooter.leapVel.set(-Math.sin(aimAngle) * 42, 0, -Math.cos(aimAngle) * 42);
+                for (let i = 0; i < 32; i++) {
+                    const hammerAngle = (i / 32) * Math.PI * 2;
+                    spawnProjectile(
+                        shooter,
+                        shooter.pos.x,
+                        shooter.pos.z,
+                        hammerAngle,
+                        52,
+                        30,
+                        Math.round(2200 * dmgMult),
+                        i % 2 === 0 ? 0xfacc15 : 0xffffff,
+                        true
+                    );
+                }
+            } else if (arch.id === 'OMNI_TIGER') {
+                // Omni Claw Apocalypse: Hyper-speed dash + 36-way golden claw wave!
+                shooter.mesh.userData.clawSlashTimer = 0.35;
+                shooter.leapTimer = 0.24;
+                shooter.leapVel.set(-Math.sin(aimAngle) * 54, 0, -Math.cos(aimAngle) * 54);
+                for (let i = 0; i < 36; i++) {
+                    const clawAngle = (i / 36) * Math.PI * 2;
+                    spawnProjectile(
+                        shooter,
+                        shooter.pos.x,
+                        shooter.pos.z,
+                        clawAngle,
+                        66,
+                        36,
+                        Math.round(9999 * dmgMult),
+                        i % 2 === 0 ? 0xfef08a : 0xff6b00,
+                        true
+                    );
+                }
+            } else if (arch.id === 'GOD_TIGER') {
+                // Divine Tiger Universe Wipeout: 60-way 50,000-damage golden celestial storm!
+                shooter.mesh.userData.clawSlashTimer = 0.35;
+                shooter.leapTimer = 0.24;
+                shooter.leapVel.set(-Math.sin(aimAngle) * 68, 0, -Math.cos(aimAngle) * 68);
+                for (let i = 0; i < 60; i++) {
+                    const godAngle = (i / 60) * Math.PI * 2;
+                    spawnProjectile(
+                        shooter,
+                        shooter.pos.x,
+                        shooter.pos.z,
+                        godAngle,
+                        80,
+                        48,
+                        Math.round(50000 * dmgMult),
+                        i % 2 === 0 ? 0xffffff : 0xfacc15,
+                        true,
+                        false
+                    );
+                }
+            } else if (arch.id === 'GHOST') {
+                // Spectral Wall-Phase Apocalypse: 48-way wall-piercing phantom wave + warp dash!
+                shooter.leapTimer = 0.24;
+                shooter.leapVel.set(-Math.sin(aimAngle) * 68, 0, -Math.cos(aimAngle) * 68);
+                for (let i = 0; i < 48; i++) {
+                    const ghostAngle = (i / 48) * Math.PI * 2;
+                    spawnProjectile(
+                        shooter,
+                        shooter.pos.x,
+                        shooter.pos.z,
+                        ghostAngle,
+                        84,
+                        56,
+                        Math.round(50000 * dmgMult),
+                        i % 2 === 0 ? 0x67e8f9 : 0xc084fc,
+                        true,
+                        true
+                    );
+                }
+            } else if (arch.id === 'HYDRA') {
+                // 40-Ball Hydra Barrage: Fires a massive multi-wave long-range orb storm!
+                for (let wave = 0; wave < 2; wave++) {
+                    for (let i = 0; i < 20; i++) {
+                        const hydraAngle = (i / 20) * Math.PI * 2 + wave * 0.15;
+                        spawnProjectile(
+                            shooter,
+                            shooter.pos.x - Math.sin(hydraAngle) * (wave * 0.9),
+                            shooter.pos.z - Math.cos(hydraAngle) * (wave * 0.9),
+                            hydraAngle,
+                            46,
+                            32,
+                            Math.round(950 * dmgMult),
+                            i % 2 === 0 ? 0xa3e635 : 0x10b981,
+                            true,
+                            false
+                        );
+                    }
+                }
+            }
+        }
+
+        function resolveWallCollisions(pos, radius, canPhaseWalls = false) {
+            const limit = ARENA_HALF - radius;
+            pos.x = Math.max(-limit, Math.min(limit, pos.x));
+            pos.z = Math.max(-limit, Math.min(limit, pos.z));
+
+            if (canPhaseWalls) return;
+
+            obstacles.forEach(obs => {
+                const dx = pos.x - obs.x;
+                const dz = pos.z - obs.z;
+                const penX = (obs.halfW + radius) - Math.abs(dx);
+                const penZ = (obs.halfD + radius) - Math.abs(dz);
+                if (penX > 0 && penZ > 0) {
+                    if (penX < penZ) {
+                        pos.x += dx >= 0 ? penX : -penX;
+                    } else {
+                        pos.z += dz >= 0 ? penZ : -penZ;
+                    }
+                }
+            });
+
+            crates.forEach(c => {
+                const dx = pos.x - c.x;
+                const dz = pos.z - c.z;
+                const penX = (0.88 + radius) - Math.abs(dx);
+                const penZ = (0.88 + radius) - Math.abs(dz);
+                if (penX > 0 && penZ > 0) {
+                    if (penX < penZ) {
+                        pos.x += dx >= 0 ? penX : -penX;
+                    } else {
+                        pos.z += dz >= 0 ? penZ : -penZ;
+                    }
+                }
+            });
+        }
+
+        function updateSimulation(dt, nowSec) {
+            if (!gameState.active || gameState.ended || !playerBrawler) return;
+
+            if (gemMineCrystal) {
+                gemMineCrystal.rotation.y += 1.6 * dt;
+                gemMineCrystal.position.y = 1.4 + Math.sin(nowSec * 3.0) * 0.2;
+            }
+
+            gameState.gemSpawnTimer -= dt;
+            if (gameState.gemSpawnTimer <= 0) {
+                gameState.gemSpawnTimer = 3.2;
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 1.6 + Math.random() * 2.2;
+                spawnPickup('GEM', Math.cos(angle) * dist, Math.sin(angle) * dist);
+            }
+
+            brawlers.forEach(b => {
+                if (b.respawnTimer > 0) {
+                    b.respawnTimer -= dt;
+                    b.mesh.visible = false;
+                    if (b.respawnTimer <= 0) {
+                        b.hp = b.maxHp;
+                        b.ammo = 3.0;
+                        b.mesh.visible = true;
+                        b.pos.set(b.isPlayer ? 0 : (Math.random() - 0.5) * 44, 0, b.isPlayer ? 24 : -22);
+                    }
+                    return;
+                }
+
+                // Harder AI bots reload 35% faster and move faster!
+                const reloadMult = b.isPlayer ? 1.0 : 1.35;
+                b.ammo = Math.min(3.0, b.ammo + (dt / b.archetype.reloadTime) * reloadMult);
+
+                if (b.isPlayer) {
+                    let mx = 0;
+                    let mz = 0;
+                    if (keys['KeyW'] || keys['ArrowUp']) mz -= 1;
+                    if (keys['KeyS'] || keys['ArrowDown']) mz += 1;
+                    if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+                    if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+                    if (moveStick.active) {
+                        mx = moveStick.x;
+                        mz = moveStick.y;
+                    }
+
+                    if (b.leapTimer > 0) {
+                        b.leapTimer -= dt;
+                        b.vel.copy(b.leapVel);
+                    } else {
+                        const moveVec = new THREE.Vector3(mx, 0, mz);
+                        if (moveVec.lengthSq() > 0.01) {
+                            moveVec.normalize();
+                            b.vel.x = moveVec.x * b.archetype.speed;
+                            b.vel.z = moveVec.z * b.archetype.speed;
+                            if (!aimStick.active && Math.hypot(mouseWorldPoint.x - b.pos.x, mouseWorldPoint.z - b.pos.z) < 0.5) {
+                                b.rotY = Math.atan2(-moveVec.x, -moveVec.z);
+                            }
+                        } else {
+                            b.vel.x *= 0.78;
+                            b.vel.z *= 0.78;
+                        }
+                    }
+
+                    if (aimStick.active && Math.hypot(aimStick.x, aimStick.y) > 0.15) {
+                        b.rotY = Math.atan2(-aimStick.x, -aimStick.y);
+                    } else if (Math.hypot(mouseWorldPoint.x - b.pos.x, mouseWorldPoint.z - b.pos.z) > 0.5) {
+                        b.rotY = Math.atan2(-(mouseWorldPoint.x - b.pos.x), -(mouseWorldPoint.z - b.pos.z));
+                    }
+                } else {
+                    b.aiFireCooldown -= dt;
+                    if (b.leapTimer > 0) {
+                        b.leapTimer -= dt;
+                        b.vel.copy(b.leapVel);
+                    } else {
+                        let targetPos = new THREE.Vector3(0, 0, 0);
+                        let nearestPickup = null;
+                        let minP = 18;
+                        for (let p of pickups) {
+                            const d = b.pos.distanceTo(new THREE.Vector3(p.x, 0, p.z));
+                            if (d < minP) {
+                                minP = d;
+                                nearestPickup = p;
+                            }
+                        }
+
+                        const enemy = findNearestEnemy(b);
+                        if (nearestPickup) {
+                            targetPos.set(nearestPickup.x, 0, nearestPickup.z);
+                        } else if (enemy && b.pos.distanceTo(enemy.pos) < 16) {
+                            targetPos.copy(enemy.pos);
+                        } else {
+                            b.aiWanderAngle += (Math.random() - 0.5) * 1.8 * dt;
+                            targetPos.set(Math.cos(b.aiWanderAngle) * 8, 0, Math.sin(b.aiWanderAngle) * 8);
+                        }
+
+                        const dir = targetPos.sub(b.pos);
+                        dir.y = 0;
+                        if (dir.length() > 0.8) {
+                            dir.normalize();
+                            b.vel.x = dir.x * (b.archetype.speed * 1.05);
+                            b.vel.z = dir.z * (b.archetype.speed * 1.05);
+                        }
+
+                        if (enemy && b.pos.distanceTo(enemy.pos) <= b.archetype.projRange * 1.05) {
+                            const aimA = Math.atan2(-(enemy.pos.x - b.pos.x), -(enemy.pos.z - b.pos.z));
+                            b.rotY = aimA;
+                            if (b.superCharge >= 100) {
+                                fireSuperAttack(b, aimA);
+                            } else if (b.aiFireCooldown <= 0 && b.ammo >= 1.0) {
+                                firePrimaryAttack(b, aimA);
+                                b.aiFireCooldown = 0.42 + Math.random() * 0.35;
+                            }
+                        } else if (crates.length > 0 && b.aiFireCooldown <= 0 && b.ammo >= 1.0) {
+                            const c = crates[0];
+                            if (Math.hypot(c.x - b.pos.x, c.z - b.pos.z) < 9.5) {
+                                const aimC = Math.atan2(-(c.x - b.pos.x), -(c.z - b.pos.z));
+                                b.rotY = aimC;
+                                firePrimaryAttack(b, aimC);
+                                b.aiFireCooldown = 0.65;
+                            }
+                        }
+                    }
+                }
+
+                b.pos.addScaledVector(b.vel, dt);
+                resolveWallCollisions(b.pos, 0.85, !!b.archetype.walkThroughWalls);
+
+                b.inBush = bushes.some(bush => Math.hypot(b.pos.x - bush.x, b.pos.z - bush.z) < bush.radius);
+                if (b.isPlayer) {
+                    b.mesh.visible = true;
+                } else {
+                    b.mesh.visible = !b.inBush || b.pos.distanceTo(playerBrawler.pos) < 5.5;
+                }
+
+                b.mesh.position.copy(b.pos);
+                b.mesh.rotation.y = b.rotY;
+                const spd = b.vel.length();
+                const parts = b.mesh.userData;
+                const isMiniDragon = b.archetype.species === 'MINI_DRAGON';
+                const isGhost = b.archetype.species === 'GHOST';
+
+                if (isGhost) {
+                    const floatY = 0.55 + Math.sin(nowSec * 6.5) * 0.22;
+                    b.mesh.position.y = floatY;
+                    b.mesh.rotation.x = spd > 0.6 ? -0.22 : 0;
+                    if (parts.ring) parts.ring.position.y = -floatY + 0.04;
+                } else if (isMiniDragon) {
+                    const hoverY = 1.65 + Math.sin(nowSec * 9.0) * 0.28;
+                    b.mesh.position.y = hoverY;
+                    b.mesh.rotation.x = spd > 0.6 ? -0.28 : -0.08;
+                    if (parts.ring) parts.ring.position.y = -hoverY + 0.04;
+                    if (parts.wingGroup) {
+                        parts.wingGroup.rotation.z = Math.sin(nowSec * 28.0) * 0.35;
+                    }
+                    parts.leftLeg.rotation.x = 0.45;
+                    parts.rightLeg.rotation.x = 0.45;
+                } else if (spd > 0.6) {
+                    const stride = Math.sin(nowSec * 16);
+                    parts.leftLeg.rotation.x = stride * 0.75;
+                    parts.rightLeg.rotation.x = -stride * 0.75;
+                    parts.leftArm.rotation.x = -stride * 0.5;
+                    parts.rightArm.rotation.x = stride * 0.5;
+                    b.mesh.position.y = Math.abs(Math.cos(nowSec * 16)) * 0.12;
+                } else {
+                    parts.leftLeg.rotation.x *= 0.8;
+                    parts.rightLeg.rotation.x *= 0.8;
+                    b.mesh.position.y = 0;
+                }
+                if (parts.hammerPivot) {
+                    if (parts.hammerSwingTimer > 0) {
+                        parts.hammerSwingTimer -= dt;
+                        parts.hammerPivot.rotation.x = -1.45;
+                    } else {
+                        parts.hammerPivot.rotation.x *= 0.78;
+                    }
+                }
+                if (parts.clawSlashTimer > 0) {
+                    parts.clawSlashTimer -= dt;
+                    parts.leftArm.rotation.x = -1.65;
+                    parts.rightArm.rotation.x = -1.65;
+                }
+                parts.tailPivot.rotation.y = Math.sin(nowSec * 8) * 0.45;
+            });
+
+            // Update Projectiles & Hits
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                const stepX = p.vx * dt;
+                const stepZ = p.vz * dt;
+                p.x += stepX;
+                p.z += stepZ;
+                p.distLeft -= Math.hypot(stepX, stepZ);
+                p.mesh.position.set(p.x, 1.25, p.z);
+
+                let hit = false;
+
+                if (Math.abs(p.x) > ARENA_HALF || Math.abs(p.z) > ARENA_HALF) {
+                    hit = true;
+                } else if (!p.pierceWalls) {
+                    for (let obs of obstacles) {
+                        if (Math.abs(p.x - obs.x) < obs.halfW + 0.25 && Math.abs(p.z - obs.z) < obs.halfD + 0.25) {
+                            hit = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!hit) {
+                    for (let cIdx = crates.length - 1; cIdx >= 0; cIdx--) {
+                        const c = crates[cIdx];
+                        if (Math.abs(p.x - c.x) < 1.05 && Math.abs(p.z - c.z) < 1.05) {
+                            if (!p.pierceWalls) hit = true;
+                            c.hp -= p.damage;
+                            if (c.hp <= 0) {
+                                scene.remove(c.mesh);
+                                crates.splice(cIdx, 1);
+                                spawnPickup('CUBE', c.x, c.z);
+                            }
+                            if (hit) break;
+                        }
+                    }
+                }
+
+                if (!hit) {
+                    for (let target of brawlers) {
+                        if (target === p.owner || target.respawnTimer > 0) continue;
+                        if (Math.hypot(p.x - target.pos.x, p.z - target.pos.z) < 1.05) {
+                            hit = true;
+                            if (!target.archetype.infiniteHp) {
+                                const incomingDmg = target.isPlayer ? Math.round(p.damage * 1.45) : p.damage;
+                                target.hp -= incomingDmg;
+                            }
+                            p.owner.superCharge = Math.min(100, p.owner.superCharge + (p.isSuper ? 10 : 28));
+
+                            if (!target.archetype.infiniteHp && target.hp <= 0) {
+                                target.hp = 0;
+                                target.respawnTimer = 3.5;
+                                p.owner.kos++;
+                                for (let g = 0; g < target.gems; g++) {
+                                    spawnPickup('GEM', target.pos.x + (Math.random() - 0.5) * 2.5, target.pos.z + (Math.random() - 0.5) * 2.5);
+                                }
+                                target.gems = 0;
+                                if (p.owner.isPlayer) {
+                                    audio.playRoar();
+                                    showBanner('TAKEDOWN! 💥', `You defeated ${target.archetype.name}!`, 1200);
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                if (hit || p.distLeft <= 0) {
+                    scene.remove(p.mesh);
+                    projectiles.splice(i, 1);
+                }
+            }
+
+            // Update Pickups (Gems & Power Cubes)
+            for (let i = pickups.length - 1; i >= 0; i--) {
+                const pk = pickups[i];
+                pk.age += dt;
+                pk.mesh.rotation.y += 2.6 * dt;
+                pk.mesh.position.y = 0.72 + Math.sin(nowSec * 4 + i) * 0.16;
+
+                for (let b of brawlers) {
+                    if (b.respawnTimer > 0) continue;
+                    if (Math.hypot(pk.x - b.pos.x, pk.z - b.pos.z) < 1.35) {
+                        if (pk.type === 'GEM') {
+                            b.gems++;
+                            if (b.isPlayer) audio.playGemPickup();
+                        } else {
+                            b.cubes++;
+                            if (!b.archetype.infiniteHp) {
+                                b.maxHp += 400;
+                                b.hp = Math.min(b.maxHp, b.hp + 600);
+                            }
+                            if (b.isPlayer) audio.playGemPickup();
+                        }
+                        scene.remove(pk.mesh);
+                        pickups.splice(i, 1);
+                        break;
+                    }
+                }
+            }
+
+            // Win Condition Check (Hold 10 Gems!)
+            if (playerBrawler.gems >= 10 && playerBrawler.respawnTimer <= 0) {
+                endBrawlMatch(true);
+                return;
+            } else {
+                const rivalWinner = brawlers.find(b => !b.isPlayer && b.gems >= 10 && b.respawnTimer <= 0);
+                if (rivalWinner) {
+                    endBrawlMatch(false, rivalWinner.archetype.name);
+                    return;
+                }
+            }
+
+            // Update Bottom & Top HUDs
+            document.getElementById('hud-gems').textContent = playerBrawler.gems;
+            document.getElementById('hud-cubes').textContent = playerBrawler.cubes;
+            document.getElementById('hud-kos').textContent = playerBrawler.kos;
+            if (playerBrawler.archetype.infiniteHp) {
+                document.getElementById('hud-hp-text').textContent = '∞ / ∞ (GOD MODE)';
+                document.getElementById('hud-hp-bar').style.width = '100%';
+            } else {
+                document.getElementById('hud-hp-text').textContent = `${Math.max(0, Math.round(playerBrawler.hp))} / ${playerBrawler.maxHp}`;
+                document.getElementById('hud-hp-bar').style.width = `${Math.max(0, (playerBrawler.hp / playerBrawler.maxHp) * 100)}%`;
+            }
+
+            for (let s = 0; s < 3; s++) {
+                const fill = Math.max(0, Math.min(1, playerBrawler.ammo - s)) * 100;
+                document.getElementById(`ammo-slot-${s}`).style.width = `${fill}%`;
+            }
+
+            const superBtn = document.getElementById('btn-super');
+            const superTxt = document.getElementById('super-btn-text');
+            if (playerBrawler.superCharge >= 100) {
+                superBtn.className = 'w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-yellow-300 to-amber-500 border-4 border-white text-slate-950 font-black text-xs shadow-2xl scale-105 transition flex flex-col items-center justify-center cursor-pointer';
+                superTxt.textContent = 'READY!';
+            } else {
+                superBtn.className = 'w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-slate-800/90 border-4 border-slate-600 text-slate-400 font-extrabold text-xs shadow-2xl transition flex flex-col items-center justify-center';
+                superTxt.textContent = `${Math.floor(playerBrawler.superCharge)}%`;
+            }
+
+            // Smooth Brawl Stars Camera Follow
+            const desiredCam = new THREE.Vector3(playerBrawler.pos.x, 21.5, playerBrawler.pos.z + 18.5);
+            camera.position.lerp(desiredCam, 1 - Math.exp(-10 * dt));
+            camera.lookAt(playerBrawler.pos.x, 0.8, playerBrawler.pos.z - 1.5);
+        }
+
+        // ==========================================
+        // 7. LOBBY SELECTION & MATCH FLOW
+        // ==========================================
+        const bannerEl = document.getElementById('event-banner');
+        const bannerTitleEl = document.getElementById('banner-title');
+        const bannerSubEl = document.getElementById('banner-subtitle');
+
+        function showBanner(title, subtitle, duration = 1400) {
+            bannerTitleEl.textContent = title;
+            bannerSubEl.textContent = subtitle;
+            bannerEl.classList.remove('hidden');
+            setTimeout(() => {
+                bannerEl.classList.add('hidden');
+            }, duration);
+        }
+
+        const cardMap = {
+            BLAZE: document.getElementById('select-blaze'),
+            FROST: document.getElementById('select-frost'),
+            TITAN: document.getElementById('select-titan'),
+            CAT: document.getElementById('select-cat'),
+            DOLPHIN: document.getElementById('select-dolphin'),
+            SNAKE: document.getElementById('select-snake'),
+            CAPYBARA: document.getElementById('select-capybara'),
+            RACCOON: document.getElementById('select-raccoon'),
+            PERSON: document.getElementById('select-person'),
+            KNIGHT: document.getElementById('select-knight'),
+            TITAN_DRAGON: document.getElementById('select-titandragon'),
+            MINI_DRAGON: document.getElementById('select-minidragon'),
+            NYANKO: document.getElementById('select-nyanko'),
+            OMNI_TIGER: document.getElementById('select-omnitiger'),
+            GOD_TIGER: document.getElementById('select-godtiger'),
+            GHOST: document.getElementById('select-ghost'),
+            HYDRA: document.getElementById('select-hydra')
+        };
+
+        Object.entries(cardMap).forEach(([key, card]) => {
+            if (!card) return;
+            card.addEventListener('click', () => {
+                selectedBrawlerKey = key;
+                Object.entries(cardMap).forEach(([k, c]) => {
+                    if (!c) return;
+                    if (k === key) {
+                        c.className = 'brawler-card selected bg-slate-800/95 border-2 border-amber-400 rounded-2xl p-3 flex flex-col justify-between';
+                    } else {
+                        c.className = 'brawler-card bg-slate-800/85 border-2 border-slate-700 rounded-2xl p-3 flex flex-col justify-between';
+                    }
+                });
+            });
+        });
+
+        function startBrawlMatch() {
+            audio.startMusic();
+            resetArenaObjects();
+            spawnAllBrawlers();
+
+            gameState.active = true;
+            gameState.ended = false;
+            gameState.gemSpawnTimer = 2.0;
+
+            document.getElementById('hud-brawler-name').textContent = playerBrawler.archetype.name;
+            document.getElementById('lobby-modal').classList.add('hidden');
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('hud-top').classList.remove('hidden');
+            document.getElementById('hud-bottom-bars').classList.remove('hidden');
+            document.getElementById('touch-controls').classList.remove('hidden');
+
+            showBanner('BRAWL! 🐯💎', 'GRAB 10 GEMS FROM THE CENTER MINE!', 1500);
+        }
+
+        function endBrawlMatch(playerWon, rivalName = '') {
+            gameState.ended = true;
+            audio.playRoar();
+
+            if (playerWon) {
+                document.getElementById('end-emoji').textContent = `🏆${playerBrawler.archetype.icon}`;
+                document.getElementById('end-title').textContent = 'STAR PLAYER VICTORY!';
+                document.getElementById('end-summary').textContent = `You collected 10 Gems with ${playerBrawler.archetype.name} (${playerBrawler.kos} KOs)!`;
+            } else {
+                document.getElementById('end-emoji').textContent = '💎🔥';
+                document.getElementById('end-title').textContent = 'MATCH OVER!';
+                document.getElementById('end-summary').textContent = `${rivalName} reached 10 Gems first! Jump back in for a rematch!`;
+            }
+
+            document.getElementById('gameover-modal').classList.remove('hidden');
+        }
+
+        function openBrawlerLobby() {
+            gameState.active = false;
+            gameState.ended = false;
+            document.getElementById('hud-top').classList.add('hidden');
+            document.getElementById('hud-bottom-bars').classList.add('hidden');
+            document.getElementById('touch-controls').classList.add('hidden');
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('lobby-modal').classList.remove('hidden');
+        }
+
+        function bindLobbyControls() {
+            const btnPlay = document.getElementById('btn-play');
+            const btnPlayAgain = document.getElementById('btn-play-again');
+            const btnSwitchBrawler = document.getElementById('btn-switch-brawler');
+            const btnChangeBrawlerEnd = document.getElementById('btn-change-brawler-end');
+            const btnMusic = document.getElementById('btn-music');
+
+            if (btnPlay) btnPlay.addEventListener('click', startBrawlMatch);
+            if (btnPlayAgain) btnPlayAgain.addEventListener('click', startBrawlMatch);
+            if (btnSwitchBrawler) btnSwitchBrawler.addEventListener('click', openBrawlerLobby);
+            if (btnChangeBrawlerEnd) btnChangeBrawlerEnd.addEventListener('click', openBrawlerLobby);
+
+            if (btnMusic) {
+                btnMusic.addEventListener('click', () => {
+                    audio.init();
+                    const unmuted = audio.toggleMute();
+                    document.getElementById('music-icon').textContent = unmuted ? '🎵' : '🔇';
+                    document.getElementById('music-label').textContent = unmuted ? 'Music: ON' : 'Music: OFF';
+                });
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', bindLobbyControls);
+        } else {
+            bindLobbyControls();
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // ==========================================
+        // 8. MAIN RENDER LOOP
+        // ==========================================
+        let lastFrame = performance.now();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min((now - lastFrame) / 1000, 0.05);
+            lastFrame = now;
+            const nowSec = now * 0.001;
+
+            if (gameState.active) {
+                updateSimulation(dt, nowSec);
+            } else {
+                const orbit = nowSec * 0.25;
+                camera.position.set(Math.sin(orbit) * 32, 24, Math.cos(orbit) * 32);
+                camera.lookAt(0, 1, 0);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            resetArenaObjects();
+            spawnAllBrawlers();
+            animate(performance.now());
+        };
+    </script>
+</body>
+</html>
